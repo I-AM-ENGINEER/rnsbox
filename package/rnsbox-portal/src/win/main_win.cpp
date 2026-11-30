@@ -1,11 +1,18 @@
 // main_win.cpp — the native Windows front end: one exe, a browser UI.
 //
 //   rnsbox.exe [--root DIR] [--listen ADDR:PORT] [--no-rnsd] [--doctor] [--setup]
+//   rnsbox.exe --board <id> [--root DIR] [--listen ADDR:PORT] [--no-rnsd]
+//   rnsbox.exe --simulate [--reset] [--no-browser]
 //
 // It serves the same portal the router' uhttpd serves, from the same C++ route
 // handlers (cgi/dispatch.cpp): server-rendered pages, POST-redirect-GET forms,
 // JSON endpoints. There is no GUI and no installer dependency — start it (or
 // register it as a service) and open http://127.0.0.1:8040/ in a browser.
+//
+// --board makes this process a router board - the pins of a LicheeRV Nano,
+// the pages that go with them - with files standing in for the hardware; see
+// win/simulate.cpp. --simulate starts every board that way, one process each,
+// behind a start page.
 //
 // Reticulum is not bundled: the exe uses the system Python + `rns` when they
 // are present, and --setup offers to install them. rnsd is supervised as a
@@ -19,8 +26,10 @@
 #include "compat.h"
 #include "dispatch.h"
 #include "http.h"
+#include "pinout.h"
 #include "render.h"
 #include "session.h"
+#include "simulate.h"
 #include "supervisor.h"
 #include "util.h"
 #include "web.h"
@@ -58,9 +67,14 @@ struct Options {
     bool service = false;
     bool install = false;
     bool uninstall = false;
+    std::string board;          // --board <id>: be that board (win/simulate.cpp)
+    bool simulate = false;      // --simulate: every board behind a start page
+    bool reset = false;         // --reset: ... booted from their defaults
+    bool no_browser = false;
 };
 
 std::atomic<bool> g_stop{false};
+std::atomic<bool> g_simulating{false};
 
 std::string lower(std::string s) {
     for (char& c : s) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
@@ -71,19 +85,7 @@ std::string trim(const std::string& s) { return util::trim(s); }
 
 // ---- filesystem bootstrap ----
 
-void mkdirs(const std::string& dir) {
-    std::string cur;
-    for (size_t i = 0; i < dir.size(); ++i) {
-        char c = dir[i];
-        cur += c;
-        if ((c == '/' || c == '\\') && cur.size() > 3) {
-            // Do not try to create "C:" or "C:\".
-            if (cur.size() == 3 && cur[1] == ':') continue;
-            _mkdir(cur.c_str());
-        }
-    }
-    _mkdir(dir.c_str());
-}
+void mkdirs(const std::string& dir) { compat::mkdirs(dir); }
 
 bool file_exists(const std::string& p) {
     struct _stat st;
@@ -93,15 +95,6 @@ bool file_exists(const std::string& p) {
 bool dir_exists(const std::string& p) {
     struct _stat st;
     return _stat(p.c_str(), &st) == 0 && ((st.st_mode & _S_IFMT) == _S_IFDIR);
-}
-
-std::string exe_dir() {
-    char buf[32768];
-    DWORD n = GetModuleFileNameA(nullptr, buf, sizeof buf);
-    if (!n || n >= sizeof buf) return std::string();
-    std::string p(buf, n);
-    size_t s = p.find_last_of("\\/");
-    return s == std::string::npos ? std::string() : p.substr(0, s);
 }
 
 // Copy files that are missing at `dst` from `src` (recursively). Used to seed
@@ -131,7 +124,7 @@ void copy_missing(const std::string& src, const std::string& dst) {
 // Where the portal's bundle lives: <exe>\root (build/packaged layout) or the
 // source tree (<exe>\..\..\cgi) when running from win/build.
 void seed_from_bundle() {
-    std::string exe = exe_dir();
+    std::string exe = compat::exe_dir();
     if (exe.empty()) return;
     struct Src { std::string from, to; };
     std::vector<Src> pairs;
@@ -417,6 +410,8 @@ void handle_client(SOCKET s) {
         }
     } else {
         dispatch::handle(req, res);
+        // A simulated board says so on every page it serves.
+        if (g_simulating) simulate::decorate(res);
     }
 
     std::string out = res.bytes(false);
@@ -520,6 +515,10 @@ Options parse_args(int argc, char** argv) {
         else if (a == "--install-service" || a == "--install") o.install = true;
         else if (a == "--uninstall-service" || a == "--uninstall") o.uninstall = true;
         else if (a == "--setup") o.setup = true;
+        else if (a == "--board") o.board = next();
+        else if (a == "--simulate") o.simulate = true;
+        else if (a == "--reset") o.reset = true;
+        else if (a == "--no-browser") o.no_browser = true;
         else if (a == "--help" || a == "-h") {
             std::printf(
                 "rnsbox.exe — RNSBox portal for Windows\n"
@@ -528,7 +527,15 @@ Options parse_args(int argc, char** argv) {
                 "  --root DIR           config/data root (default %%ProgramData%%\\RNSBox)\n"
                 "  --no-rnsd            do not start the Reticulum daemon\n"
                 "  --setup              install Python/Reticulum if missing (asks first)\n"
-                "  --doctor             print the environment report and exit\n");
+                "  --doctor             print the environment report and exit\n"
+                "\n"
+                "Board simulator (no hardware needed):\n"
+                "  --board ID           be that board (licheerv-nano, duo256m, duo-s,\n"
+                "                       milkv-duo, duomodule01-evb, orangepi-r1, rpi, pc-x86_64)\n"
+                "  --simulate           every board at once, behind a start page on the\n"
+                "                       listen port; one board per port after it\n"
+                "  --reset              ... booted from their defaults\n"
+                "  --no-browser         ... without opening the start page\n");
             std::exit(0);
         }
     }
@@ -553,7 +560,19 @@ static SERVICE_STATUS g_status{};
 static Options g_service_opts;
 
 static int run_server(const Options& opt) {
+    // A simulated board runs no Reticulum: its config is a placeholder and
+    // there is nothing for the daemon to carry.
+    const bool sim = !opt.board.empty();
     if (!opt.root.empty()) compat::set_root(opt.root);
+    if (sim) {
+        std::string why;
+        if (!simulate::prepare(opt.board, compat::root(), why)) {
+            std::printf("Cannot simulate board '%s': %s\n", opt.board.c_str(), why.c_str());
+            return 1;
+        }
+        g_simulating = true;
+        dispatch::extra = simulate::route;
+    }
 
     // Handlers read these exactly as they do under uhttpd.
     _putenv_s("SCRIPT_NAME", APP_BASE);
@@ -564,26 +583,37 @@ static int run_server(const Options& opt) {
     }
 
     ensure_tree();
+    if (sim) simulate::boot(opt.board);
     supervisor::prepare_env();
 
     // Reticulum lookup. A missing Python/RNS does not stop the portal: the UI
     // still renders and the Reticulum tab explains what to install.
-    supervisor::python = compat::find_python();
     std::string rns_version;
-    if (!supervisor::python.empty())
-        compat::rns_available(supervisor::python, rns_version);
+    if (!sim) {
+        supervisor::python = compat::find_python();
+        if (!supervisor::python.empty())
+            compat::rns_available(supervisor::python, rns_version);
+    }
 
     session::ensure_default_auth();
 
     std::printf("RNSBox running\n");
     std::printf("  root      : %s\n", compat::root().c_str());
-    std::printf("  python    : %s\n", supervisor::python.empty() ? "(not found; run --setup)" : supervisor::python.c_str());
-    std::printf("  reticulum : %s\n", rns_version.empty() ? "(not installed; run --setup)" : rns_version.c_str());
+    if (sim) {
+        pinout::Board b;
+        std::printf("  board     : %s (simulated)\n",
+                    pinout::load(opt.board, b) ? b.name.c_str() : opt.board.c_str());
+        std::printf("  reticulum : not started (the simulator has no radio)\n");
+    } else {
+        std::printf("  python    : %s\n",
+                    supervisor::python.empty() ? "(not found; run --setup)" : supervisor::python.c_str());
+        std::printf("  reticulum : %s\n", rns_version.empty() ? "(not installed; run --setup)" : rns_version.c_str());
+    }
     if (!page_tree_present())
         std::printf("  WARNING   : pages are missing from %s\n",
                     compat::map_path("/usr/share/rnsbox-portal/pages").c_str());
 
-    if (opt.start_rnsd) {
+    if (opt.start_rnsd && !sim) {
         if (rns_version.empty()) {
             std::printf("  rnsd      : not started (Reticulum is not installed)\n");
         } else {
@@ -764,6 +794,17 @@ static bool uninstall_service() {
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     Options opt = parse_args(argc, argv);
+    if (opt.simulate) {
+        // Every board answers admin/admin: the simulator stays on loopback.
+        if (opt.host != "127.0.0.1")
+            std::printf("(the simulator listens on 127.0.0.1 only)\n");
+        simulate::Hub h;
+        h.port = opt.port;
+        h.open_browser = !opt.no_browser;
+        h.reset = opt.reset;
+        return simulate::hub(h);
+    }
+    if (!opt.board.empty() && opt.root.empty()) opt.root = simulate::default_root(opt.board);
     if (!opt.root.empty()) compat::set_root(opt.root);
 
     if (opt.doctor) {

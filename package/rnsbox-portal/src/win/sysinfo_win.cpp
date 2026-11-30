@@ -10,6 +10,8 @@
 
 #include "sysinfo.h"
 #include "compat.h"
+#include "pinout.h"
+#include "simulate.h"
 #include "supervisor.h"
 #include "util.h"
 
@@ -160,6 +162,11 @@ Summary summary() {
         default: break;
     }
     s.device = std::string("Windows PC (") + arch + ")";
+    if (pinout::simulated()) {
+        // The pages belong to a board; the figures below are this PC's.
+        s.device = simulate::device_label(s.device);
+        s.kernel = "this PC: " + s.kernel;
+    }
     return s;
 }
 

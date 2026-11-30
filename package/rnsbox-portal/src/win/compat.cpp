@@ -68,6 +68,26 @@ std::string map_path(const std::string& p) {
     return root() + p;
 }
 
+std::string exe_dir() {
+    char buf[MAX_PATH * 2];
+    DWORD n = GetModuleFileNameA(nullptr, buf, sizeof buf);
+    if (!n || n >= sizeof buf) return std::string();
+    std::string p(buf, n);
+    size_t s = p.find_last_of("\\/");
+    return s == std::string::npos ? std::string() : p.substr(0, s);
+}
+
+void mkdirs(const std::string& dir) {
+    std::string cur;
+    for (size_t i = 0; i < dir.size(); ++i) {
+        char c = dir[i];
+        cur += c;
+        // Do not try to create "C:" or "C:\".
+        if ((c == '/' || c == '\\') && cur.size() > 3) _mkdir(cur.c_str());
+    }
+    if (!dir.empty()) _mkdir(dir.c_str());
+}
+
 std::wstring wide(const std::string& s) {
     if (s.empty()) return std::wstring();
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), nullptr, 0);

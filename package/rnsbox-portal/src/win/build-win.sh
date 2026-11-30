@@ -26,6 +26,12 @@ export PATH="/c/msys64/ucrt64/bin:$PATH"
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 SRC="$(cd "$HERE/.." && pwd)"
 OUT="$HERE/build"
+# The compiler is a native program: it gets Windows paths whatever shell (or
+# path-conversion setting) this runs under.
+if command -v cygpath >/dev/null 2>&1; then
+    SRC="$(cygpath -am "$SRC")"
+    OUT="$(cygpath -am "$OUT")"
+fi
 CXX="${CXX:-x86_64-w64-mingw32-g++}"
 STATIC=0
 [ "${1:-}" = "--static" ] && STATIC=1
@@ -39,6 +45,7 @@ mkdir -p "$OUT"
 SOURCES=(
     "$SRC/cgi/http.cpp"
     "$SRC/cgi/json.cpp"
+    "$SRC/cgi/pinout.cpp"
     "$SRC/cgi/util.cpp"
     "$SRC/cgi/render.cpp"
     "$SRC/cgi/session.cpp"
@@ -58,11 +65,13 @@ SOURCES=(
     "$SRC/cgi/routes_manual.cpp"
     "$SRC/cgi/routes_map.cpp"
     "$SRC/cgi/routes_rnode.cpp"
+    "$SRC/cgi/routes_pins.cpp"
     "$SRC/win/compat.cpp"
     "$SRC/win/sysinfo_win.cpp"
     "$SRC/win/supervisor.cpp"
     "$SRC/win/stubs.cpp"
     "$SRC/win/main_win.cpp"
+    "$SRC/win/simulate.cpp"
 )
 
 CFLAGS=(
@@ -102,6 +111,33 @@ cp -r "$SRC"/cgi/www/flasher/. "$OUT/root/www/flasher/" 2>/dev/null || true
 cp -f "$SRC"/cgi/helpers/*.py "$OUT/root/usr/lib/rnsbox/" 2>/dev/null || true
 cp -f "$SRC"/ca-certificates.crt "$OUT/root/usr/share/rnsbox-portal/" 2>/dev/null || true
 
+# The pin maps (the Pins tab), and for the board simulator the firmware
+# configs their "firmware" keys name - <vendor>/<dir> under board/, mirrored.
+mkdir -p "$OUT/root/usr/share/rnsbox-portal/pinout"
+cp -f "$SRC"/pinout/*.json "$OUT/root/usr/share/rnsbox-portal/pinout/"
+ROOT="$(cd "$SRC/../../.." && pwd)"
+for f in "$ROOT"/board/*/*/config.txt; do
+    [ -f "$f" ] || continue
+    rel="$(dirname "$f")"
+    rel="${rel#"$ROOT"/board/}"
+    mkdir -p "$OUT/root/sim/firmware/$rel"
+    cp -f "$f" "$OUT/root/sim/firmware/$rel/"
+done
+# ... and the portal configs the images carry (the common overlay): the
+# simulator seeds a board's root with them, as a first boot would.
+mkdir -p "$OUT/root/sim/overlay/etc/rnsbox"
+cp -f "$ROOT"/board/common/rootfs-overlay/etc/rnsbox/* "$OUT/root/sim/overlay/etc/rnsbox/"
+# ... and every board's own overlay configs, mirrored per board directory
+# (<vendor>/<dir>): a board's map says which of them its image stacks
+# ("overlays"), and the simulator seeds them over the common ones.
+for d in "$ROOT"/board/*/*/rootfs-overlay/etc/rnsbox "$ROOT"/board/*/rootfs-overlay/etc/rnsbox; do
+    [ -d "$d" ] || continue
+    rel="${d#"$ROOT"/board/}"
+    rel="${rel%/rootfs-overlay/etc/rnsbox}"
+    mkdir -p "$OUT/root/sim/overlay/$rel/etc/rnsbox"
+    cp -f "$d"/* "$OUT/root/sim/overlay/$rel/etc/rnsbox/"
+done
+
 if [ "$STATIC" != "1" ]; then
     for dll in libcrypto-3-x64.dll libwinpthread-1.dll; do
         p="$(command -v "$dll" 2>/dev/null || true)"
@@ -113,4 +149,5 @@ fi
 echo
 echo "built: $OUT/rnsbox.exe"
 echo "run:   cd \"$OUT\" && ./rnsbox.exe --root ./root"
-echo "       then open http://127.0.0.1:8080/ (admin / admin)"
+echo "       then open http://127.0.0.1:8040/ (admin / admin)"
+echo "boards: win/preview.cmd - every board's pages, no hardware"

@@ -24,6 +24,7 @@ FAT; there is no vendor Buildroot, no per-board packer and no patch series.
 | `sg2000-duo-s-rv64` | Milk-V Duo S | RISC-V C906 | mainline **7.3** |
 | `sg2000-duo-s-arm64` | Milk-V Duo S | ARM Cortex-A53 | mainline **7.3** |
 | `orangepi-r1` | Orange Pi R1 (Allwinner H2+) | ARM Cortex-A7 | mainline 6.6 |
+| `orangepi-r1-plus-lts` | Orange Pi R1 Plus LTS (Rockchip RK3328, dual gigabit) | ARM Cortex-A53 | mainline 6.6 |
 | `pc-x86_64` | any PC / QEMU / VirtualBox disk | x86-64 | 6.12 |
 
 The CVITEK family (SG2000 / SG2002 / CV1800B) runs a genuine kernel.org
@@ -108,6 +109,28 @@ handles this itself.
 - **Reticulum tab**: a live rnstatus table (per-interface status, rates,
   peers, RX/TX), the HaLow modem card, the BLE transport card, the RNode
   card and the RNS Shell / Echo bot cards.
+- **Pins tab**: the board's header, pin by pin - which pins carry the
+  HaLow SLIP link, an RNode over UART, a LoRa chip over SPI, an I2C bus or
+  a spare serial port, with the parameters of each interface and a route
+  picker per role. Conflicts (one pad claimed by two roles, or by the
+  Wi-Fi SDIO bus) are shown before anything is applied. A board whose pin map
+  carries a drawing is drawn schematically - the board, or for a large one the
+  piece around its header, with its pins and its sockets - and each pin's label
+  stands beside it. The
+  assignment lives in `/etc/rnsbox/pins.conf`; `S30pinmux` programs the pad-mux
+  registers for it at boot and after each change. On the Raspberry Pi the
+  firmware owns the pads, so the tab only reports what `config.txt` enables.
+- **User LED**: a board with a user LED gets a second picker on the same tab
+  for what it shows - off, on, a heartbeat, network traffic, or steady while
+  rnsd runs and blinking while it is down. The mode lives in
+  `/etc/rnsbox/led.conf`; `S33led` applies it at boot and after a change,
+  through the kernel's LED device where the board has one and through the
+  pad's registers elsewhere.
+- **No board at hand**: on a Windows PC
+  `package/rnsbox-portal/src/win/preview.cmd` runs every board's portal in a
+  browser behind a start page - the Pins tab with working pad registers
+  included - without flashing anything (`src/win/README.md`, "Board
+  simulator").
 - **Map tab**: nodes that announce coordinates are drawn on a bundled
   offline world map (Natural Earth); discovered nodes accumulate on flash
   and survive reboots. Nothing is fetched from the internet.
@@ -135,6 +158,13 @@ handles this itself.
   device info, configuration, live counters and the display framebuffer
   (PNG), plus a LoRa air-rate calculator (bitrate/sensitivity/SNR from
   BW/SF/CR) and discovery settings (coordinates, announce interval).
+  An RNode that speaks KISS on a serial port goes on a header UART instead
+  of USB (`transport=usb` with `device=/dev/ttySN`, 115200 8N1); the Pins
+  tab routes the port and writes it into the RNode config.
+- **LoRa over SPI**: the generic SPI master of a board's header is exposed
+  as `/dev/spidev*` (up to 10 MHz) for a bare SX127x/SX126x-class radio.
+  Reticulum has no SPI radio interface: the chip needs a KISS bridge or an
+  MCU running RNode firmware; the box only routes the bus.
 - **BLE transport**: the box advertises a Reticulum GATT service and can
   also connect to peers that only advertise (Columba, Sideband). The same
   adapter exposes an **RNode-over-BLE** endpoint (Nordic UART Service):
@@ -211,11 +241,13 @@ lines; TX and RX cross over:
 | any `GND`         | ground | GND |
 
 The SG200x boards clock UART1 for an exact **2 Mbaud**; the Pi uses
-`/dev/serial0` at **2 Mbaud** as well (Bluetooth is disabled so the PL011
-is free). The CV1800B Milk-V Duo tops out at **1.5 Mbaud** — set both ends
-to `1500000` there. Enable the link from the portal (*Reticulum tab →
-HaLow modem (SLIP)*); the page adds the modem's `TCPClientInterface`
-(port **4242**) to the rnsd config automatically and restarts rnsd.
+`/dev/serial0` at **2 Mbaud** as well — its only header UART, which is the
+HaLow link by default and never a console. The CV1800B Milk-V Duo tops out at
+**1.5 Mbaud** — set both ends to `1500000` there. On the LicheeRV Nano and
+the Pi the link comes up by itself at boot; on the other boards enable it
+from the portal (*Reticulum tab → HaLow modem (SLIP)*). The page adds the
+modem's `TCPClientInterface` (port **4242**) to the rnsd config
+automatically and restarts rnsd.
 
 ## Time over Reticulum
 

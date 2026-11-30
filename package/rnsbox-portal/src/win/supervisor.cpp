@@ -3,6 +3,7 @@
 
 #include "supervisor.h"
 #include "compat.h"
+#include "pinout.h"
 #include "util.h"
 
 #include <cstdio>
@@ -114,6 +115,12 @@ void prepare_env() {
 }
 
 bool rnsd_start(std::string* error) {
+    // The board simulator runs no Reticulum - and must not join the one this
+    // PC may have running.
+    if (pinout::simulated()) {
+        if (error) *error = "the board simulator runs no Reticulum";
+        return false;
+    }
     if (alive()) return true;
     if (shared_instance_alive()) {
         // Someone else's rnsd is already serving the shared instance: join it
@@ -229,6 +236,7 @@ bool rnsd_restart(std::string* error) {
 
 RnsdState rnsd_state() {
     RnsdState s;
+    if (pinout::simulated()) return s;
     if (!alive()) {
         // A shared instance owned by another process still means Reticulum is
         // up and reachable; report it (pid unknown, uptime unknown).

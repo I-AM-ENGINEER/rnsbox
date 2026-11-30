@@ -5,7 +5,8 @@
 // proxy) are not ported: Windows has no iw/wpa_supplicant, no PTY broker, and
 // the modem is a SLIP-over-serial device. The nav hides them (render.cpp) and
 // these handlers answer 503 for a stale link or a typed URL, so the rest of
-// the portal stays honest about what this build can do.
+// the portal stays honest about what this build can do. (The Pins tab is
+// ported: it needs files only - see simulate.cpp for the boards.)
 #ifdef _WIN32
 
 #include "http.h"

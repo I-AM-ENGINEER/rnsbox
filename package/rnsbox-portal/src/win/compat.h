@@ -40,6 +40,10 @@
 #ifndef O_NOFOLLOW
 #define O_NOFOLLOW 0
 #endif
+// No durable-write flag here; the files of this build are ordinary ones.
+#ifndef O_SYNC
+#define O_SYNC 0
+#endif
 #ifndef S_ISDIR
 #define S_ISDIR(m) (((m) & _S_IFMT) == _S_IFDIR)
 #endif
@@ -66,6 +70,13 @@ void set_root(const std::string& r);
 // Map one of the portal's absolute Linux paths into root(). Windows paths and
 // relative names pass through unchanged.
 std::string map_path(const std::string& p);
+
+// Directory of rnsbox.exe ("" when unknown): the bundle (root/) and the
+// board simulator's trees (sim/) live next to it.
+std::string exe_dir();
+
+// Every level of `dir` - a Windows path, not a mapped one - that is missing.
+void mkdirs(const std::string& dir);
 
 // Resolve a command the Linux build names by absolute path
 // ("/usr/bin/rnstatus", "/usr/bin/python3") to something runnable here.

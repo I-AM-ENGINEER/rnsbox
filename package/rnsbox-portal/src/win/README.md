@@ -11,6 +11,9 @@ rnsbox.exe --root D:\rnsbox        # own config tree
 rnsbox.exe --listen 0.0.0.0:8040   # expose to the LAN (change the password!)
 ```
 
+No board at hand: double-click `win\preview.cmd`. It starts every board's
+pages at once and opens a start page - see [Board simulator](#board-simulator).
+
 Default login: **admin / admin**.
 
 ## What works
@@ -23,6 +26,7 @@ Default login: **admin / admin**.
 | Echo Bot | yes (needs `lxmf`) |
 | Access / Donate | yes |
 | Network | read-only — the adapter table; routing/NAT is not part of this build |
+| Pins | in the board simulator only (below); no header otherwise |
 | WiFi, Bluetooth, HaLow/SLIP, Console, NomadNet, Updates | hidden (503) — no radio, no PTY, no nftables |
 
 ## How it runs Reticulum
@@ -59,6 +63,44 @@ Override with `--root` or `RNSBOX_ROOT`. `/proc`, `/sys`, `/run` and `/dev`
 are mapped under the root and stay absent — the UI degrades exactly like a
 board without that hardware.
 
+## Board simulator
+
+No board, nothing to flash: the pages the router images serve, for every
+board the pin maps describe, run from this PC.
+
+```
+win\preview.cmd                every board at once; start page on http://127.0.0.1:8040/
+win\preview.cmd --reset        ... booted from their defaults
+build\rnsbox.exe --board rpi   one board alone, on the listen port
+```
+
+`--simulate` starts one process per board (`--board <id>`, one port each
+after the start page's) and opens the browser. Login is **admin / admin**,
+once for all of them: they share one token file (a password change is still
+each board's own). Close the console window to stop everything; everything
+listens on 127.0.0.1 only.
+
+What stands in for the hardware lives under a board's root, `build\sim\<board>\`:
+
+| File | Stands for |
+|---|---|
+| `dev\mem` | the pad registers as a plain boot leaves them (a sparse file; `pinout.cpp` reads and writes it as it does the device) |
+| `dev\ttyS1`, `dev\i2c-0`, ... | a controller the device tree has on |
+| `boot\config.txt` | the image's firmware config (Raspberry Pi) |
+| `etc\rnsbox\` | the configs the image carries; edits stick |
+| `run\` | cleared at every boot |
+
+Starting a board is booting it: the saved pin assignment is applied the way
+`S30pinmux` applies it. The notice above every page has **Reboot board**
+(what waited for a reboot is applied now) and **Reset to defaults** (the
+saved assignment is forgotten first). On the Pi, add `dtparam=i2c_arm=on` or
+`dtparam=spi=on` to `boot\config.txt` and reboot: I2C1 or SPI0 is there.
+
+Not simulated: WiFi, Console, Discovery and the HaLow flasher (not in this
+build); Reticulum, which is never started; and the dashboard's RAM, CPU and
+adapters, which are this PC's. The rv64 and the arm64 image of a board give
+the same pages.
+
 ## Build
 
 Requirements: MSYS2 **UCRT64** (`x86_64-w64-mingw32-g++`), its OpenSSL and
@@ -71,8 +113,9 @@ cd package/rnsbox-portal/src
 ./win/build-win.sh --static     # single self-contained exe (static libcrypto)
 ```
 
-The output tree already contains `pages/`, `www/` and the Python helpers.
-Then:
+The output tree already contains `pages/`, `www/`, the pin maps and the Python
+helpers. (`win\preview.cmd` runs this itself when `build\rnsbox.exe` is
+missing.) Then:
 
 ```bash
 cd win/build
