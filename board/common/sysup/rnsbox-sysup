@@ -76,6 +76,9 @@ CONFIG = ("etc/shadow", "etc/gshadow", "etc/passwd", "etc/group",
           "etc/network/", "etc/default/", "etc/rnsbox/", "etc/reticulum/",
           "etc/lxmd/", "etc/ssh/", "etc/dropbear/")
 BOOT_CONFIG = ("cmdline.txt", "config.txt", "uEnv.txt", "usb.")
+# Inside those trees, but the image's own facts, not the operator's: always
+# the new copy (the dashboard's version must follow an update).
+ALWAYS_NEW = ("etc/rnsbox/board.id", "etc/rnsbox/image.ver", "etc/rnsbox/build.info")
 # The interpreter must stay whole while it works: its own tree goes last.
 LAST = ("usr/lib/python", "usr/lib/libpython", "lib/libpython", "usr/bin/python")
 
@@ -826,7 +829,7 @@ def assemble(fs, root, ino_dir):
 
 
 def is_config(path):
-    return path.startswith(CONFIG)
+    return path.startswith(CONFIG) and path not in ALWAYS_NEW
 
 
 def is_boot_config(path):

@@ -60,6 +60,10 @@ if [ -n "${RNSBOX_BOARD:-}" ]; then
 	printf '%s\n' "$RNSBOX_BOARD" > "$T/etc/rnsbox/board.id"
 	[ -e "$T/etc/rnsbox/image.ver" ] || \
 		printf '%s\n' "${RNSBOX_BUILD_VER:-dev-unknown}" > "$T/etc/rnsbox/image.ver"
+	# the dashboard's System card: which build, when, from what commit
+	printf 'version=%s\nboard=%s\ndate=%s\ncommit=%s\n' \
+		"${RNSBOX_BUILD_VER:-dev-unknown}" "$RNSBOX_BOARD" \
+		"${RNSBOX_BUILD_DATE:-unknown}" "${RNSBOX_BUILD_COMMIT:-unknown}" > "$T/etc/rnsbox/build.info"
 	mkdir -p "$T/var/lib/rnsbox-sysup"
 fi
 

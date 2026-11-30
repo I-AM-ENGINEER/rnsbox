@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sys/stat.h>
 #include <string>
 #include <vector>
@@ -443,6 +444,38 @@ static std::string default_pass_banner(const std::string& base) {
     return s;
 }
 
+// ---- build stamp (/etc/rnsbox/build.info, written by the image build) ----
+// "version=<v>\nboard=<b>\ndate=<d>\ncommit=<c>"; an image without the file
+// still has its version in image.ver.
+
+static std::string build_field(const char* key) {
+    std::string all = util::read_file("/etc/rnsbox/build.info", 512);
+    for (size_t i = 0; i < all.size();) {
+        size_t e = all.find('\n', i);
+        if (e == std::string::npos) e = all.size();
+        std::string line = all.substr(i, e - i);
+        if (line.compare(0, strlen(key), key) == 0) return util::trim(line.substr(strlen(key)));
+        i = e + 1;
+    }
+    return "";
+}
+
+static std::string build_label() {
+    std::string v = build_field("version=");
+    if (v.empty()) v = util::trim(util::read_file("/etc/rnsbox/image.ver", 64));
+    if (v.empty()) return "unknown";
+    std::string b = build_field("board=");
+    if (!b.empty()) v += " (" + b + ")";
+    return v;
+}
+
+static std::string build_date() {
+    std::string d = build_field("date=");
+    if (d.empty()) return "unknown";
+    std::string c = build_field("commit=");
+    return c.empty() ? d : d + " \xc2\xb7 " + c;
+}
+
 static bool read_soc_temp(double& c) {
     for (int i = 0; i < 4; ++i) {
         std::string s = util::trim(util::read_file(
@@ -575,6 +608,8 @@ void dashboard_page(const Request& req, Response& res) {
     // System card
     h = R(std::move(h), "__HOSTNAME__", E(sysinfo::hostname()));
     h = R(std::move(h), "__DEVICE__",   E(sys.device.empty() ? "unknown" : sys.device));
+    h = R(std::move(h), "__BUILD__",     E(build_label()));
+    h = R(std::move(h), "__BUILD_DATE__", E(build_date()));
     h = R(std::move(h), "__KERNEL__",   E(sys.kernel));
     h = R(std::move(h), "__UPTIME__",   E(sys.uptime));
     h = R(std::move(h), "__LOAD__",     cpu_load_html(sys.cpu_pct));

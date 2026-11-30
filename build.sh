@@ -38,6 +38,11 @@ else
 	export RNSBOX_BUILD_VER="dev-$(date -u +%Y.%m.%d)"
 fi
 export RNSBOX_BUILD_VER
+# shown on the dashboard (System card) with the version: when and from what
+RNSBOX_BUILD_DATE="$(date -u +%Y-%m-%d\ %H:%M\ UTC)"
+RNSBOX_BUILD_COMMIT="$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+[ -z "$(git -C "$HERE" status --porcelain 2>/dev/null)" ] || RNSBOX_BUILD_COMMIT="$RNSBOX_BUILD_COMMIT-dirty"
+export RNSBOX_BUILD_DATE RNSBOX_BUILD_COMMIT
 
 BOARD=""
 for a in "$@"; do
@@ -365,6 +370,27 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
     }
 
     rnsbox_build_external
+
+    # The portal is built from the tree and installed into target/ in one
+    # make, and once in a while the image carries the binary of the PREVIOUS
+    # build while build/ holds the new one (seen twice locally: a fix was in
+    # the sources, not in the image). Stripping changes the bytes but not the
+    # strings (bar the compiler's .comment), so compare those; on a mismatch
+    # put the fresh binary in and make the image again.
+    rnsbox_portal_strings() { strings "$1" | sed '/^\.comment$/d;/^GCC: /d'; }
+    rnsbox_fresh_portal() {
+        local built
+        built=$(ls -d "$ODIR"/build/rnsbox-portal-*/rnsbox-portal 2>/dev/null | head -n1)
+        [ -n "$built" ] && [ -f "$ODIR/target/usr/sbin/rnsbox-portal" ] || return 0
+        if ! cmp -s <(rnsbox_portal_strings "$built") <(rnsbox_portal_strings "$ODIR/target/usr/sbin/rnsbox-portal"); then
+            echo ">> the portal in target/ is not the one just built - installing it and making the image again" >&2
+            rm -f "$ODIR/target/usr/sbin/rnsbox-portal" "$ODIR/target/www/cgi-bin/portal"
+            install -m 0755 "$built" "$ODIR/target/usr/sbin/rnsbox-portal"
+            ln -f "$ODIR/target/usr/sbin/rnsbox-portal" "$ODIR/target/www/cgi-bin/portal"
+            make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT" || return 1
+        fi
+    }
+    rnsbox_fresh_portal
 
     echo ">> done — image(s) under $ODIR/images/"
     ls -lh "$ODIR/images/rnsbox-$BOARD.img" 2>/dev/null || true

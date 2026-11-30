@@ -112,6 +112,15 @@ std::string tool(const std::vector<std::string>& argv, int timeout_s) {
                        : "{\"error\":\"rnsbox-sysup failed to run\"}";
 }
 
+// The tool prints its JSON with indentation ("ok": true); judge it without
+// the whitespace. A match judged by the exact '"ok":true' never fired, and
+// the install answered 409 with an "ok" body - and never rebooted.
+bool tool_ok(const std::string& r) {
+    std::string t;
+    for (char c : r) if (c != ' ' && c != '\t' && c != '\n' && c != '\r') t += c;
+    return t.find("\"ok\":true") != std::string::npos;
+}
+
 // The unpack takes minutes on a small SoC: it runs detached and reports
 // through its state files.
 bool spawn(const std::vector<std::string>& argv) {
@@ -195,7 +204,7 @@ void sysup_begin(const Request& req, Response& res) {
         return;
     }
     std::string r = tool({TOOL, "begin", "--size", std::to_string(size)}, 30);
-    if (r.find("\"ok\":true") == std::string::npos) { res.status = "409 Conflict"; send_json(res, r); return; }
+    if (!tool_ok(r)) { res.status = "409 Conflict"; send_json(res, r); return; }
     send_json(res, r);
 }
 
@@ -250,7 +259,7 @@ void sysup_prepare(const Request& req, Response& res) {
 void sysup_install(const Request& req, Response& res) {
     if (!web::require_auth(req, res, true)) return;
     std::string r = tool({TOOL, "stage"}, 20);
-    if (r.find("\"ok\":true") == std::string::npos) { res.status = "409 Conflict"; send_json(res, r); return; }
+    if (!tool_ok(r)) { res.status = "409 Conflict"; send_json(res, r); return; }
     if (!reboot_later()) { res.status = "500 Internal Server Error"; send_json(res, "{\"error\":\"scheduled, but the reboot could not be started: reboot by hand\"}"); return; }
     send_json(res, r);
 }
@@ -258,7 +267,7 @@ void sysup_install(const Request& req, Response& res) {
 void sysup_clear(const Request& req, Response& res) {
     if (!web::require_auth(req, res, true)) return;
     std::string r = tool({TOOL, "clear"}, 30);
-    if (r.find("\"ok\":true") == std::string::npos) { res.status = "409 Conflict"; }
+    if (!tool_ok(r)) { res.status = "409 Conflict"; }
     send_json(res, r);
 }
 
