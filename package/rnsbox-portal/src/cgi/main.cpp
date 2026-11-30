@@ -96,6 +96,8 @@ static const char* const POST_ONLY[] = {
     "/console/resize",
     "/nomadnet/input",
     "/nomadnet/resize",
+    "/pins/apply",
+    "/pins/led",
 };
 
 static bool is_post_only(const std::string& p) {
@@ -322,6 +324,19 @@ int main(int argc, char** argv) {
         routes::map_nodes_cli();
         return 0;
     }
+    // `rnsbox-portal pins-apply [--boot]` (S30pinmux at boot, --boot; the
+    // Pins tab applies in-process): set the header pads for the saved role
+    // assignment. A missing pin map is not an error, a bad one is.
+    if (argc >= 2 && strcmp(argv[1], "pins-apply") == 0) {
+        bool boot = false;
+        for (int i = 2; i < argc; ++i)
+            if (!strcmp(argv[i], "--boot")) boot = true;
+        return routes::pins_apply_cli(boot);
+    }
+    // `rnsbox-portal led-map`: the pin map of this board when it has a user
+    // LED (S33led hands it to the led.py helper); nothing and exit 1 otherwise.
+    if (argc >= 2 && strcmp(argv[1], "led-map") == 0)
+        return routes::led_map_cli();
     // Detached progressive BLE scan used by the RNode card: reads
     // bluetoothctl through a PTY and streams [NEW] devices into the state file.
     if (argc >= 3 && strcmp(argv[1], "rnode-scan-watch") == 0) {

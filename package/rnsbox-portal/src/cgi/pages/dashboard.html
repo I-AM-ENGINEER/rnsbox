@@ -34,7 +34,7 @@ __DEFAULT_PASS_WARN__
     <p class="cardfoot"><a class="btn" href="__BASE__/settings">Manage &rarr;</a></p>
   </section>
 
-  <section class="card"__WAN_CARD_HIDDEN__>
+  <section class="card" id="wan-card"__WAN_CARD_HIDDEN__>
     <h3><span id="d-wan-label">__WAN__</span></h3>
     <table class="kv">
       <tr><th>Status</th><td id="d-wan-state">__WAN_STATE__</td></tr>
@@ -112,6 +112,8 @@ __HALOW_SCRIPT__
     setText('d-swap-label', st?(su+' / '+st+' MB'):'(none)');
     var sf=$('d-swap-fill');
     if(sf){ sf.style.width=sp+'%'; sf.className='meter-fill '+(sp>=90?'crit':sp>=75?'warn':'ok'); }
+    // WiFi as the uplink is the WiFi STA card: the uplink card steps aside.
+    var wc=$('wan-card'); if(wc) wc.hidden=!!d.uplink_is_sta;
     if(d.wan_label) setText('d-wan-label', d.wan_label);
     setHTML('d-wan-state', stateBadge(wif.state));
     setText('d-wan-addr', (wif.addrs&&wif.addrs.length)?wif.addrs.join(', '):'(none)');
@@ -182,6 +184,7 @@ __HALOW_SCRIPT__
     var staAddr = (st.addrs && st.addrs.length) ? st.addrs.join(', ') : (st.ip || '');
     setText('d-wifi-sta-addr', (st.connected && staAddr) ? staAddr : '—');
     setText('d-wifi-sta-gw', (st.connected && st.gateway) ? st.gateway : '—');
+    setText('d-wifi-sta-dns', (st.connected && d.dns && d.dns.length) ? d.dns.join(', ') : '—');
     setText('d-wifi-sta-mac', st.mac || '—');
     setText('d-wifi-sta-rxtx', (st.rx || st.tx) ? ((st.rx||'0')+' / '+(st.tx||'0')) : '—');
     if (!apOn) {

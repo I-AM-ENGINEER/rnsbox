@@ -1,0 +1,88 @@
+#!/bin/sh
+# S33led - what the user LED of the board shows, after /etc/rnsbox/led.conf
+# (mode=off|on|heartbeat|traffic|status; the Pins tab writes it).
+#
+# The board's pin map (/usr/share/rnsbox-portal/pinout/<board>.json, picked by
+# the device-tree model) says which LED it is and how it is driven - an LED
+# class device, or a pad written through /dev/mem on the Sophgo boards. The
+# led.py helper reads it from there and keeps the pattern; it sorts after
+# S30pinmux, so a pad it shares with a header pin is routed first.
+#
+# A board whose map has no "led" gets nothing.
+#
+# Commands: start | stop | restart | status.
+
+PORTAL=/usr/sbin/rnsbox-portal
+HELPER=/usr/lib/rnsbox/led.py
+CONF=/etc/rnsbox/led.conf
+PIDFILE=/var/run/rnsbox-led.pid
+LOG=/var/log/rnsbox-led.log
+PYTHON=/usr/bin/python3
+
+pid_alive() {
+	p=$(cat "$PIDFILE" 2>/dev/null)
+	[ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+
+start() {
+	local map mode=""
+	[ -x "$PORTAL" ] || { echo "S33led: no $PORTAL; skipping"; exit 0; }
+	map=$("$PORTAL" led-map 2>/dev/null) || map=
+	[ -n "$map" ] || { echo "S33led: this board has no user LED in its pin map; skipping"; exit 0; }
+	[ -x "$PYTHON" ] && [ -f "$HELPER" ] || { echo "S33led: no $HELPER; skipping"; exit 0; }
+	if pid_alive; then
+		echo "S33led: already running"
+		return 0
+	fi
+	mode=$(sed -n 's/^mode=//p' "$CONF" 2>/dev/null | head -n 1)
+	printf "S33led: user LED (%s): " "${mode:-default}"
+	rm -f "$PIDFILE"
+	( exec "$PYTHON" "$HELPER" --map "$map" --pidfile "$PIDFILE" ${mode:+--mode "$mode"} ) </dev/null >>"$LOG" 2>&1 &
+	# The helper writes its pid file once it holds the LED; without it, it
+	# said why in the log.
+	local i=0
+	while [ "$i" -lt 30 ]; do
+		pid_alive && { echo "OK"; return 0; }
+		i=$((i + 1))
+		sleep 0.1
+	done
+	echo "FAILED"
+	tail -n 3 "$LOG" 2>/dev/null | sed 's/^/S33led:   /'
+	return 1
+}
+
+stop() {
+	local p
+	pid_alive || { rm -f "$PIDFILE"; echo "S33led: stopped"; return 0; }
+	p=$(cat "$PIDFILE" 2>/dev/null)
+	kill -TERM "$p" 2>/dev/null
+	local i=0
+	while [ "$i" -lt 30 ] && kill -0 "$p" 2>/dev/null; do
+		i=$((i + 1))
+		sleep 0.1
+	done
+	kill -0 "$p" 2>/dev/null && kill -KILL "$p" 2>/dev/null
+	rm -f "$PIDFILE"
+	echo "S33led: stopped"
+}
+
+case "${1:-start}" in
+	start) start ;;
+	stop) stop ;;
+	restart)
+		stop
+		start
+		;;
+	status)
+		if pid_alive; then
+			echo "S33led: running, mode $(sed -n 's/^mode=//p' "$CONF" 2>/dev/null | head -n 1)"
+		else
+			echo "S33led: stopped"
+			exit 1
+		fi
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|status}" >&2
+		exit 1
+		;;
+esac

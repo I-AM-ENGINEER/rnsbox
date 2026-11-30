@@ -1,0 +1,452 @@
+{
+ "id": "orangepi-r1",
+ "name": "Orange Pi R1",
+ "soc": "Allwinner H2+ / H3",
+ "logic": "3.3 V",
+ "match": [
+  "orange pi r1"
+ ],
+ "images": [
+  "orangepi-r1"
+ ],
+ "headers": [
+  {
+   "id": "J",
+   "title": "26-pin header",
+   "layout": "dual",
+   "count": 26
+  },
+  {
+   "id": "D",
+   "title": "Debug UART",
+   "layout": "single",
+   "count": 3
+  }
+ ],
+ "pins": [
+  {
+   "id": "D1",
+   "h": "D",
+   "n": 1,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "D2",
+   "h": "D",
+   "n": 2,
+   "name": "PA5",
+   "alts": [
+    "UART0 RX - console"
+   ],
+   "use": "Console RX (UART0)"
+  },
+  {
+   "id": "D3",
+   "h": "D",
+   "n": 3,
+   "name": "PA4",
+   "alts": [
+    "UART0 TX - console"
+   ],
+   "use": "Console TX (UART0)"
+  },
+  {
+   "id": "J1",
+   "h": "J",
+   "n": 1,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J2",
+   "h": "J",
+   "n": 2,
+   "name": "5V",
+   "pwr": "5v"
+  },
+  {
+   "id": "J3",
+   "h": "J",
+   "n": 3,
+   "name": "PA12",
+   "alts": [
+    "I2C0 SDA (function 2)",
+    "PA_EINT12"
+   ]
+  },
+  {
+   "id": "J4",
+   "h": "J",
+   "n": 4,
+   "name": "5V",
+   "pwr": "5v"
+  },
+  {
+   "id": "J5",
+   "h": "J",
+   "n": 5,
+   "name": "PA11",
+   "alts": [
+    "I2C0 SCK (function 2)",
+    "PA_EINT11"
+   ]
+  },
+  {
+   "id": "J6",
+   "h": "J",
+   "n": 6,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J7",
+   "h": "J",
+   "n": 7,
+   "name": "PA6",
+   "alts": [
+    "PA_EINT6"
+   ]
+  },
+  {
+   "id": "J8",
+   "h": "J",
+   "n": 8,
+   "name": "PG6",
+   "alts": [
+    "UART1 TX (function 2)"
+   ]
+  },
+  {
+   "id": "J9",
+   "h": "J",
+   "n": 9,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J10",
+   "h": "J",
+   "n": 10,
+   "name": "PG7",
+   "alts": [
+    "UART1 RX (function 2)"
+   ]
+  },
+  {
+   "id": "J11",
+   "h": "J",
+   "n": 11,
+   "name": "PA1",
+   "alts": [
+    "UART2 RX (function 2)"
+   ]
+  },
+  {
+   "id": "J12",
+   "h": "J",
+   "n": 12,
+   "name": "PA7",
+   "alts": [
+    "PA_EINT7"
+   ]
+  },
+  {
+   "id": "J13",
+   "h": "J",
+   "n": 13,
+   "name": "PA0",
+   "alts": [
+    "UART2 TX (function 2)"
+   ]
+  },
+  {
+   "id": "J14",
+   "h": "J",
+   "n": 14,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J15",
+   "h": "J",
+   "n": 15,
+   "name": "PA3",
+   "alts": [
+    "UART2 CTS (function 2)"
+   ]
+  },
+  {
+   "id": "J16",
+   "h": "J",
+   "n": 16,
+   "name": "PA19",
+   "alts": [
+    "PA_EINT19"
+   ]
+  },
+  {
+   "id": "J17",
+   "h": "J",
+   "n": 17,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J18",
+   "h": "J",
+   "n": 18,
+   "name": "PA18",
+   "alts": [
+    "PA_EINT18"
+   ]
+  },
+  {
+   "id": "J19",
+   "h": "J",
+   "n": 19,
+   "name": "PA15",
+   "alts": [
+    "SPI1 MOSI (function 2)"
+   ]
+  },
+  {
+   "id": "J20",
+   "h": "J",
+   "n": 20,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J21",
+   "h": "J",
+   "n": 21,
+   "name": "PA16",
+   "alts": [
+    "SPI1 MISO (function 2)"
+   ]
+  },
+  {
+   "id": "J22",
+   "h": "J",
+   "n": 22,
+   "name": "PA2",
+   "alts": [
+    "UART2 RTS (function 2)"
+   ]
+  },
+  {
+   "id": "J23",
+   "h": "J",
+   "n": 23,
+   "name": "PA14",
+   "alts": [
+    "SPI1 SCK (function 2)"
+   ]
+  },
+  {
+   "id": "J24",
+   "h": "J",
+   "n": 24,
+   "name": "PA13",
+   "alts": [
+    "SPI1 CS (function 2)"
+   ]
+  },
+  {
+   "id": "J25",
+   "h": "J",
+   "n": 25,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J26",
+   "h": "J",
+   "n": 26,
+   "name": "PA10",
+   "alts": [
+    "PA_EINT10"
+   ]
+  }
+ ],
+ "buses": {
+  "uart1": {
+   "kind": "uart",
+   "dev": "ttyS1",
+   "title": "UART1",
+   "routes": [
+    {
+     "id": "uart1.0",
+     "label": "PG6 TX / PG7 RX (pins 8 / 10)",
+     "sig": {
+      "TX": "J8",
+      "RX": "J10"
+     }
+    }
+   ],
+   "baud": 1500000
+  },
+  "uart2": {
+   "kind": "uart",
+   "dev": "ttyS2",
+   "title": "UART2",
+   "routes": [
+    {
+     "id": "uart2.0",
+     "label": "PA0 TX / PA1 RX (pins 13 / 11)",
+     "sig": {
+      "TX": "J13",
+      "RX": "J11"
+     }
+    }
+   ],
+   "baud": 1500000,
+   "note": "RTS/CTS would take pins 22/15 (PA2/PA3); left as GPIO."
+  },
+  "i2c0": {
+   "kind": "i2c",
+   "dev": "i2c-0",
+   "title": "I2C0",
+   "routes": [
+    {
+     "id": "i2c0.0",
+     "label": "PA11 SCK / PA12 SDA (pins 5 / 3)",
+     "sig": {
+      "SCL": "J5",
+      "SDA": "J3"
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "spi1": {
+   "kind": "spi",
+   "dev": "spidev1.0",
+   "title": "SPI1",
+   "routes": [
+    {
+     "id": "spi1.0",
+     "label": "PA14 SCK / PA15 MOSI / PA16 MISO / PA13 CS (pins 23 / 19 / 21 / 24)",
+     "sig": {
+      "SCK": "J23",
+      "MOSI": "J19",
+      "MISO": "J21",
+      "CS": "J24"
+     }
+    }
+   ],
+   "hz": 10000000
+  }
+ },
+ "claims": [
+  {
+   "id": "console",
+   "label": "Console UART0 (debug header)",
+   "pins": [
+    "D3",
+    "D2"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "led",
+   "label": "Status LED",
+   "pins": [
+    "J19"
+   ]
+  }
+ ],
+ "defaults": {
+  "halow": "uart1.0",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "The pads are fixed: each route always uses the pins listed, so choosing a role only decides which controller gets it.",
+  "The header UART/I2C/SPI controllers are enabled by the RNSBox device-tree patch; with the stock Orange Pi DTS none of them reach the header.",
+  "The UART bus clock is 24 MHz, so the ceiling is 1.5 Mbaud - 2 Mbaud is not available on this board.",
+  "The status LED is wired to pin 19 (SPI1's data line): while the LoRa role uses SPI1 the LED shows that line, and nothing else can be shown on it.",
+  "Debug header D is the row of three solder pads beside pins 23-26, numbered as the schematic numbers J3: 1 GND, 2 RX, 3 TX. The board marks no pin 1 there and no document says which end is which; the drawing puts pad 3 next to the 26-pin header, as J3 is drawn - not checked on a board."
+ ],
+ "led": {
+  "title": "Status LED",
+  "label": "Status LED",
+  "default": "heartbeat",
+  "pin": "J19",
+  "mux": {
+   "addr": "0x01C20804",
+   "shift": 28,
+   "mask": 15,
+   "val": 1
+  },
+  "gpio": {
+   "data_addr": "0x01C20810",
+   "bit": 15
+  }
+ },
+ "drawing": {
+  "crop": true,
+  "w": 176,
+  "h": 476,
+  "mask": "#1a5f9c",
+  "size": "55 x 46 mm",
+  "parts": [
+   {
+    "t": "hole",
+    "at": [
+     24,
+     26
+    ],
+    "w": 25,
+    "ring": 44
+   },
+   {
+    "t": "hole",
+    "at": [
+     24,
+     450
+    ],
+    "w": 25,
+    "ring": 44
+   }
+  ],
+  "headers": {
+   "J": {
+    "at": [
+     9.6,
+     85
+    ],
+    "step": [
+     25.4,
+     0
+    ],
+    "cols": 2,
+    "rowstep": [
+     0,
+     25.4
+    ],
+    "tags": "left",
+    "pad": 8
+   },
+   "D": {
+    "at": [
+     126.8,
+     356
+    ],
+    "step": [
+     -25.4,
+     0
+    ],
+    "tags": "bottom",
+    "pad": 8,
+    "square": false
+   }
+  }
+ },
+ "overlays": [
+  "orangepi-r1"
+ ]
+}

@@ -321,6 +321,49 @@
     pasteText(text);
   }, true);
 
+  // The browser's context-menu Paste only goes to a focused editable element,
+  // and a right-click on the terminal takes the focus off xterm's helper
+  // textarea: the menu's Paste then has no target and does nothing (page is
+  // plain http, so navigator.clipboard is not available either). So on every
+  // right-click in the terminal the focus moves to an invisible catcher
+  // under the pointer; the menu's Paste lands on it and is sent as typed
+  // text. The terminal takes the focus back as soon as the menu is gone.
+  var catcher = document.createElement('textarea');
+  catcher.setAttribute('aria-label', 'Paste into the terminal');
+  catcher.id = 'term-paste-catcher';
+  catcher.autocomplete = 'off';
+  catcher.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;border:0;padding:0;' +
+                          'margin:0;resize:none;overflow:hidden;z-index:-1;pointer-events:none';
+  wrap.appendChild(catcher);
+  wrap.addEventListener('contextmenu', function (ev) {
+    catcher.style.left = ev.clientX + 'px';
+    catcher.style.top = ev.clientY + 'px';
+    catcher.value = '';
+    catcher.focus();
+  });
+  catcher.addEventListener('paste', function (ev) {
+    var cd = ev.clipboardData;
+    var text = cd ? cd.getData('text/plain') : '';
+    ev.preventDefault();
+    ev.stopPropagation();
+    pasteText(text);
+  });
+  // Nothing pasted (the menu was closed, or something was typed instead):
+  // hand the keyboard back to the terminal.
+  catcher.addEventListener('input', function () {
+    var text = catcher.value;
+    catcher.value = '';
+    pasteText(text);
+  });
+  catcher.addEventListener('keydown', function (ev) {
+    // Any key is meant for the shell: hand it to the terminal. (Escape only
+    // closing the menu never reaches the page, so it is a real key here.)
+    ev.preventDefault();
+    term.focus();
+    if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) term.input(ev.key, true);
+    else if (term.textarea) term.textarea.dispatchEvent(new KeyboardEvent('keydown', ev));
+  });
+
   // Keep the browser's paste shortcuts working on every OS. xterm turns
   // Ctrl+V into ^V (a terminal key), so the conventional terminal paste is
   // Ctrl+Shift+V / Shift+Insert; stop those before xterm sees them and let

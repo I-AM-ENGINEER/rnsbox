@@ -3,6 +3,7 @@
 // old Flask reticulum() view + its POST/AJAX routes.
 #include "routes.h"
 #include "json.h"
+#include "pinout.h"
 #include "render.h"
 #include "web.h"
 #include "store.h"
@@ -878,7 +879,9 @@ static bool halow_cache_fresh(std::string& out) {
     return !t.empty() && t[0] == '{';
 }
 
-static void halow_cache_drop() { ::unlink(HALOW_CACHE); }
+// The last modem state is cached for a few seconds; drop it when the link it
+// describes has just changed (the Pins tab switches the link off a port).
+void halow_cache_drop() { ::unlink(HALOW_CACHE); }
 
 
 // ---- HaLow status without a helper process -----------------------------
@@ -1176,6 +1179,55 @@ void reticulum_slip(const Request& req, Response& res) {    if (!web::require_au
             "HaLow link enabled — " + where + "." + extra + " rnsd restarted.");
     } else
         render::redirect_flash(res, ret_redirect(), "success", "HaLow link disabled.");
+}
+
+// Move the SLIP link to another port and bring it back up (the Pins tab). The
+// HaLow form above does the same from its own fields; here only the device
+// changes and everything else in slip.conf stays as it was.
+void slip_retarget(const std::string& device, std::string& msg) {
+    store::SlipConfig c = store::read_slip();
+    if (c.device == device) return;
+    c.device = device;
+    std::string err;
+    if (!store::write_slip(c, err)) {
+        msg = "could not move the SLIP link to " + device + ": " + err;
+        return;
+    }
+    web::run_init("S31slip", "reload");
+    halow_cache_drop();   // link changed: don't serve up to 10 s of the old modem state
+    if (!truthy(c.enabled)) {
+        msg = "SLIP port set to " + device + " (the HaLow link is off).";
+        return;
+    }
+    std::string m;
+    int port = atoi(c.tcp_port.c_str());
+    ensure_halow_interface(c.peer_ip.empty() ? std::string("192.168.7.2") : c.peer_ip,
+                           (port < 1 || port > 65535) ? 4242 : port, m);
+    web::run_init("S82rnsd");
+    msg = "SLIP link moved to " + device + " - rnsd restarted.";
+}
+
+// Point the RNode at a header UART (the Pins tab). "usb" is the serial-port
+// transport: a KISS modem on /dev/ttyS2 is the same interface as one on
+// /dev/ttyACM0, and S81rnode passes a fixed /dev/* path through unchanged.
+void rnode_retarget(const std::string& device, std::string& msg) {
+    store::RnodeConfig c = store::read_rnode();
+    if (c.transport == "usb" && c.device == device) return;
+    if (c.transport == "ble") {
+        msg = "RNode stays on BLE: the UART is routed, but the RNode interface uses the BLE peer.";
+        return;
+    }
+    c.transport = "usb";
+    c.device = device;
+    std::string err;
+    if (!store::write_rnode(c, err)) {
+        msg = "could not point the RNode at " + device + ": " + err;
+        return;
+    }
+    msg = "RNode over UART set to " + device + " (KISS, 115200 8N1).";
+    if (!web::run_init("S81rnode", "reload"))
+        msg += " Warning: the config rewrite failed - see /var/log/messages.";
+    web::run_init("S82rnsd");
 }
 
 // POST /reticulum/rnsh/announce — rnsh announces on startup and then every
@@ -2887,7 +2939,7 @@ static std::string rnode_fill(std::string h) {
         "      <option value=\"usb\"" + sel_usb + ">USB serial</option>";
     if (ble_ok) topts += "\n      <option value=\"ble\"" + sel_ble + ">BLE</option>";
     h = R(std::move(h), "__RNODE_TRANSPORT_OPTIONS__", topts);
-    h = R(std::move(h), "__RNODE_TITLE_SUFFIX__", ble_ok ? " (USB / BLE)" : " (USB)");
+    h = R(std::move(h), "__RNODE_TITLE_SUFFIX__", ble_ok ? " (USB / UART / BLE)" : " (USB / UART)");
     h = R(std::move(h), "__RNODE_INTRO__", ble_ok
         ? "A local RNode LoRa modem attached to this box — over a USB serial port "
           "(<code>/dev/ttyACM*</code>, <code>/dev/ttyUSB*</code>; the usual path on "
@@ -2901,10 +2953,13 @@ static std::string rnode_fill(std::string h) {
           "config. Off by default.");
 
     // Device field: a datalist over the USB serial devices present right now,
-    // so "auto" and a pinned /dev/ttyACM0 are both one click away.
+    // so "auto" and a pinned /dev/ttyACM0 are both one click away, plus any
+    // header UART the Pins tab routed to the RNode (the same serial port).
     std::string devs = "<option value=\"auto\">auto (first found)</option>";
     for (const auto& d : store::rnode_serial_devices())
         devs += "\n      <option value=\"" + E(d) + "\">" + E(d) + "</option>";
+    for (const auto& d : pinout::routed_uarts())
+        devs += "\n      <option value=\"" + E(d) + "\">" + E(d) + " (header UART)</option>";
     h = R(std::move(h), "__RNODE_DEVICE_OPTIONS__", devs);
 
     h = R(std::move(h), "__RNODE_DEVICE__",     E(usb ? rc.device : "auto"));
@@ -3017,7 +3072,9 @@ void reticulum_rnode(const Request& req, Response& res) {
         render::redirect_flash(res, ret_redirect(), "success", "RNode interface disabled." + apply);
     else if (c.transport == "usb")
         render::redirect_flash(res, ret_redirect(), "success",
-            "RNode over USB saved" + apply + ". The modem may be plugged in at any time — rnsd attaches it "
+            ((c.device.rfind("/dev/ttyS", 0) == 0 || c.device.rfind("/dev/ttyAMA", 0) == 0)
+                 ? std::string("RNode over UART saved") : std::string("RNode over USB saved")) +
+            apply + ". The modem may be plugged in at any time — rnsd attaches it "
             "within seconds (it retries the port every 5 s).");
     else
         render::redirect_flash(res, ret_redirect(), "success",

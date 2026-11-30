@@ -37,11 +37,15 @@ static std::string opt(const std::string& v, const std::string& label, const std
 // can run an open hotspot; S35wifi's hostapd generator supports it).
 static std::string security_options(const std::string& cur, bool allow_open) {
     std::string o;
-    // WPA3 first: it is the hotspot default. "WPA3-PSK" is what users call
-    // SAE; the generated hostapd config still uses SAE.
-    o += opt("wpa3", "WPA3-PSK", cur);
+    // WPA2+WPA3 is the hotspot default. Without SAE on the radio the WPA3
+    // modes are not offered at all: S35wifi would fall back to WPA2 anyway.
+    // "WPA3-PSK" is what users call SAE; the generated hostapd config still
+    // uses SAE.
     o += opt("wpa2", "WPA2-PSK", cur);
-    o += opt("wpa2+wpa3", "WPA2 + WPA3 (mixed)", cur);
+    if (wifi::sae_ap_ok()) {
+        o += opt("wpa2+wpa3", "WPA2 + WPA3 (mixed)", cur);
+        o += opt("wpa3", "WPA3-PSK", cur);
+    }
     if (allow_open) o += opt("open", "Open (no password)", cur);
     return o;
 }
@@ -370,7 +374,10 @@ void wifi_page(const Request& req, Response& res) {
     // ---- Mode toggles ----
     h = R(std::move(h), "__STA_CHECKED__", sta_on ? "checked" : "");
     h = R(std::move(h), "__AP_CHECKED__",  ap_on  ? "checked" : "");
-    h = R(std::move(h), "__SCAN_DISABLED__", "");
+    // A scan needs the STA side up: with the hotspot alone on the interface
+    // the radio refuses it (see wifi::scan_json).
+    h = R(std::move(h), "__SCAN_DISABLED__",
+          sta_on ? std::string() : "disabled title=\"Turn on STA mode first\"");
 
 
     // ---- STA settings ----
@@ -630,10 +637,15 @@ void wifi_ap(const Request& req, Response& res) {
         ? (req.f("ap_enable") == "on")
         : (cur["mode"] == "ap" || cur["mode"] == "sta+ap");
 
-    if (security.empty()) security = "wpa3";
+    if (security.empty()) security = wifi::ap_security_default();
     if (security != "open" && security != "wpa2" && security != "wpa3" &&
         security != "wpa2+wpa3") {
         render::redirect_flash(res, wifi_redirect(), "error", "Unknown hotspot security mode");
+        return;
+    }
+    if ((security == "wpa3" || security == "wpa2+wpa3") && !wifi::sae_ap_ok()) {
+        render::redirect_flash(res, wifi_redirect(), "error",
+            "This radio cannot run WPA3: use WPA2");
         return;
     }
     if (band.empty()) band = "auto";

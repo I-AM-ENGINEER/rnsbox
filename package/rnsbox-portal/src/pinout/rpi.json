@@ -1,0 +1,439 @@
+{
+ "id": "rpi",
+ "name": "Raspberry Pi",
+ "soc": "BCM2837 / BCM2711 / BCM2712",
+ "logic": "3.3 V",
+ "match": [
+  "raspberry pi"
+ ],
+ "images": [
+  "rpi-universal"
+ ],
+ "headers": [
+  {
+   "id": "J",
+   "title": "40-pin header",
+   "layout": "dual",
+   "count": 40
+  }
+ ],
+ "firmware": "raspberrypi/rnsbox-universal",
+ "pins": [
+  {
+   "id": "J1",
+   "h": "J",
+   "n": 1,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J2",
+   "h": "J",
+   "n": 2,
+   "name": "5V",
+   "pwr": "5v"
+  },
+  {
+   "id": "J3",
+   "h": "J",
+   "n": 3,
+   "name": "GPIO2",
+   "alts": [
+    "I2C1 SDA"
+   ]
+  },
+  {
+   "id": "J4",
+   "h": "J",
+   "n": 4,
+   "name": "5V",
+   "pwr": "5v"
+  },
+  {
+   "id": "J5",
+   "h": "J",
+   "n": 5,
+   "name": "GPIO3",
+   "alts": [
+    "I2C1 SCK"
+   ]
+  },
+  {
+   "id": "J6",
+   "h": "J",
+   "n": 6,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J7",
+   "h": "J",
+   "n": 7,
+   "name": "GPIO4",
+   "alts": [
+    "GPCLK0"
+   ]
+  },
+  {
+   "id": "J8",
+   "h": "J",
+   "n": 8,
+   "name": "GPIO14",
+   "alts": [
+    "UART0 TX (serial0)"
+   ]
+  },
+  {
+   "id": "J9",
+   "h": "J",
+   "n": 9,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J10",
+   "h": "J",
+   "n": 10,
+   "name": "GPIO15",
+   "alts": [
+    "UART0 RX (serial0)"
+   ]
+  },
+  {
+   "id": "J11",
+   "h": "J",
+   "n": 11,
+   "name": "GPIO17"
+  },
+  {
+   "id": "J12",
+   "h": "J",
+   "n": 12,
+   "name": "GPIO18",
+   "alts": [
+    "PCM CLK"
+   ]
+  },
+  {
+   "id": "J13",
+   "h": "J",
+   "n": 13,
+   "name": "GPIO27"
+  },
+  {
+   "id": "J14",
+   "h": "J",
+   "n": 14,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J15",
+   "h": "J",
+   "n": 15,
+   "name": "GPIO22"
+  },
+  {
+   "id": "J16",
+   "h": "J",
+   "n": 16,
+   "name": "GPIO23"
+  },
+  {
+   "id": "J17",
+   "h": "J",
+   "n": 17,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J18",
+   "h": "J",
+   "n": 18,
+   "name": "GPIO24"
+  },
+  {
+   "id": "J19",
+   "h": "J",
+   "n": 19,
+   "name": "GPIO10",
+   "alts": [
+    "SPI0 MOSI"
+   ]
+  },
+  {
+   "id": "J20",
+   "h": "J",
+   "n": 20,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J21",
+   "h": "J",
+   "n": 21,
+   "name": "GPIO9",
+   "alts": [
+    "SPI0 MISO"
+   ]
+  },
+  {
+   "id": "J22",
+   "h": "J",
+   "n": 22,
+   "name": "GPIO25"
+  },
+  {
+   "id": "J23",
+   "h": "J",
+   "n": 23,
+   "name": "GPIO11",
+   "alts": [
+    "SPI0 SCLK"
+   ]
+  },
+  {
+   "id": "J24",
+   "h": "J",
+   "n": 24,
+   "name": "GPIO8",
+   "alts": [
+    "SPI0 CE0"
+   ]
+  },
+  {
+   "id": "J25",
+   "h": "J",
+   "n": 25,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J26",
+   "h": "J",
+   "n": 26,
+   "name": "GPIO7",
+   "alts": [
+    "SPI0 CE1"
+   ]
+  },
+  {
+   "id": "J27",
+   "h": "J",
+   "n": 27,
+   "name": "ID_SD",
+   "alts": [
+    "I2C0 SDA (HAT EEPROM)"
+   ]
+  },
+  {
+   "id": "J28",
+   "h": "J",
+   "n": 28,
+   "name": "ID_SC",
+   "alts": [
+    "I2C0 SCK (HAT EEPROM)"
+   ]
+  },
+  {
+   "id": "J29",
+   "h": "J",
+   "n": 29,
+   "name": "GPIO5"
+  },
+  {
+   "id": "J30",
+   "h": "J",
+   "n": 30,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J31",
+   "h": "J",
+   "n": 31,
+   "name": "GPIO6"
+  },
+  {
+   "id": "J32",
+   "h": "J",
+   "n": 32,
+   "name": "GPIO12",
+   "alts": [
+    "PWM0"
+   ]
+  },
+  {
+   "id": "J33",
+   "h": "J",
+   "n": 33,
+   "name": "GPIO13",
+   "alts": [
+    "PWM1"
+   ]
+  },
+  {
+   "id": "J34",
+   "h": "J",
+   "n": 34,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J35",
+   "h": "J",
+   "n": 35,
+   "name": "GPIO19",
+   "alts": [
+    "SPI1 MISO"
+   ]
+  },
+  {
+   "id": "J36",
+   "h": "J",
+   "n": 36,
+   "name": "GPIO16",
+   "alts": [
+    "SPI1 CE2"
+   ]
+  },
+  {
+   "id": "J37",
+   "h": "J",
+   "n": 37,
+   "name": "GPIO26"
+  },
+  {
+   "id": "J38",
+   "h": "J",
+   "n": 38,
+   "name": "GPIO20",
+   "alts": [
+    "SPI1 MOSI"
+   ]
+  },
+  {
+   "id": "J39",
+   "h": "J",
+   "n": 39,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J40",
+   "h": "J",
+   "n": 40,
+   "name": "GPIO21",
+   "alts": [
+    "SPI1 SCLK"
+   ]
+  }
+ ],
+ "buses": {
+  "serial0": {
+   "kind": "uart",
+   "dev": "serial0",
+   "title": "Header UART",
+   "routes": [
+    {
+     "id": "serial0.0",
+     "label": "GPIO14 TX / GPIO15 RX (pins 8 / 10)",
+     "sig": {
+      "TX": "J8",
+      "RX": "J10"
+     }
+    }
+   ],
+   "baud": 2000000,
+   "note": "/dev/serial0 follows the header on every model (PL011 on the Zero 2 W)."
+  },
+  "spi0": {
+   "kind": "spi",
+   "dev": "spidev0.0",
+   "title": "SPI0",
+   "routes": [
+    {
+     "id": "spi0.0",
+     "label": "GPIO11 SCLK / GPIO10 MOSI / GPIO9 MISO / GPIO8 CE0 (pins 23 / 19 / 21 / 24)",
+     "sig": {
+      "SCK": "J23",
+      "MOSI": "J19",
+      "MISO": "J21",
+      "CS": "J24"
+     },
+     "req": "dtparam=spi=on"
+    }
+   ],
+   "hz": 10000000,
+   "note": "Needs dtparam=spi=on in /boot/config.txt (reboot); CE1 is pin 26."
+  },
+  "i2c1": {
+   "kind": "i2c",
+   "dev": "i2c-1",
+   "title": "I2C1",
+   "routes": [
+    {
+     "id": "i2c1.0",
+     "label": "GPIO3 SCK / GPIO2 SDA (pins 5 / 3)",
+     "sig": {
+      "SCL": "J5",
+      "SDA": "J3"
+     },
+     "req": "dtparam=i2c_arm=on"
+    }
+   ],
+   "khz": 100,
+   "note": "Needs dtparam=i2c_arm=on in /boot/config.txt (reboot); on by the RTC overlay on the Zero 2 W."
+  }
+ },
+ "claims": [],
+ "defaults": {
+  "halow": "serial0.0",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "The firmware owns the pads: SPI0 and I2C1 are switched on by /boot/config.txt lines and need a reboot, so this tab can only tell you whether they are on.",
+  "The header has one UART (serial0), and it is the HaLow SLIP link by default (2 Mbaud) - there is no console on it. It is either that link or an RNode, never both; a second UART means a USB adapter or an overlay."
+ ],
+ "led": {
+  "title": "ACT LED",
+  "label": "ACT LED",
+  "default": "heartbeat",
+  "sysfs": [
+   "ACT"
+  ]
+ },
+ "drawing": {
+  "crop": true,
+  "w": 88.4,
+  "h": 562.6,
+  "mask": "#3f8059",
+  "size": "85.0 x 56.0 mm",
+  "parts": [],
+  "headers": {
+   "J": {
+    "at": [
+     40,
+     40
+    ],
+    "step": [
+     25.4,
+     0
+    ],
+    "cols": 2,
+    "rowstep": [
+     0,
+     25.4
+    ],
+    "tags": "lr",
+    "pad": 8
+   }
+  }
+ },
+ "overlays": [
+  "raspberrypi/rnsbox-universal"
+ ]
+}

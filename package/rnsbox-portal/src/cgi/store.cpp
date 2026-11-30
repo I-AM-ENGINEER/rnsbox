@@ -553,11 +553,8 @@ bool write_slip(const SlipConfig& c, std::string& err) {
     std::string dev = c.device.empty() ? "/dev/serial0" : c.device;
     if (!valid_tty(dev)) { err = "bad device path"; return false; }
     // Digits only (atoi would take "2000000<junk>"); the cap is a sanity
-    // bound, the real ceiling is per board: every rnsbox CVITEK board
-    // reclocks its UART clock to 96 MHz, where the modem's factory
-    // 2 Mbaud is generated exactly. The one exception is the classic
-    // LicheeRV Nano-e, whose 25 MHz UART clock tops out below 2 Mbaud —
-    // use 1500000 there.
+    // bound, the real ceiling is per board: uartclk/16, the board README
+    // has the number.
     int baud = 0;
     if (all_digits(c.baud) && c.baud.size() <= 8) baud = atoi(c.baud.c_str());
     if (baud < 1 || baud > SLIP_MAX_BAUD) { err = "baud out of range (1-" + std::to_string(SLIP_MAX_BAUD) + ")"; return false; }
@@ -570,10 +567,11 @@ bool write_slip(const SlipConfig& c, std::string& err) {
     if (p < 1 || p > 65535) { err = "TCP port must be 1..65535"; return false; }
     std::string o =
         "# HaLow (RNode) modem link. Managed by the rnsbox-portal Reticulum\n"
-        "# tab; applied by S31slip. OFF by default.\n"
+        "# tab; applied by S31slip.\n"
         "#   mode=slip  UART: ldattach SLIP, sl0 between local_ip and peer_ip;\n"
-        "#              baud must match the modem (2 Mbaud on every rnsbox\n"
-        "#              board except the classic LicheeRV Nano-e: 1500000).\n"
+        "#              baud must match the modem (the RNode HaLow firmware\n"
+        "#              default is 2 Mbaud; the ceiling is uartclk/16, see the\n"
+        "#              board README).\n"
         "#   mode=ip    network modem: no UART; rnsd reaches it over TCP at\n"
         "#              peer_ip:tcp_port (the modem's TCP radio bridge).\n";
     o += "enabled=" + en + "\nmode=" + mode + "\ndevice=" + dev + "\nbaud=" + std::to_string(baud) +
@@ -1058,9 +1056,10 @@ BleConfig read_ble() {
 // Ranges mirror RNS/Interfaces/RNodeInterface.py __init__: an out-of-range
 // radio value raises inside rnsd's interface loop and ends in RNS.panic(),
 // so the portal and S81rnode both reject them before rnsd ever sees them.
-static bool rnode_num_in_range(const std::string& s, long lo, long hi) {
+// long long: 3 GHz does not fit the 32-bit long of the Windows build.
+static bool rnode_num_in_range(const std::string& s, long long lo, long long hi) {
     if (!all_digits(s) || s.size() > 10) return false;
-    long v = strtol(s.c_str(), nullptr, 10);
+    long long v = strtoll(s.c_str(), nullptr, 10);
     return v >= lo && v <= hi;
 }
 

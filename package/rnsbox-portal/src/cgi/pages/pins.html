@@ -1,0 +1,1190 @@
+<style>
+/* One colour per role; the power rails keep the theme's red (5 V) and amber (3.3 V). */
+.pn-wrap{--pn-halow:16 185 129;--pn-rnode:167 139 250;--pn-lora:236 72 153;--pn-i2c:56 189 248;--pn-serial:148 163 184}
+.pn-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.pn-bar select{padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);max-width:100%}
+/* The picks: one line, a select per device. Hovering one lights up its pins; its name shows how to wire it. */
+.pn-pick{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px}
+.pn-pick .pn-item{display:flex;align-items:center;gap:7px;padding:4px 4px 4px 9px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.pn-pick .pn-item.hl{outline:2px solid rgb(var(--rc));outline-offset:1px}
+.pn-pick .pn-dot{margin-right:0}
+.pn-pick a.pn-link{color:var(--text);font-size:13px;font-weight:600;white-space:nowrap}
+.pn-pick a.pn-link:hover,.pn-pick a.pn-link.on{color:var(--accent);text-decoration:none}
+.pn-pick select{padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px;max-width:300px}
+.pn-pick select.bad{border-color:var(--err);outline:1px solid var(--err)}
+.pn-pick .muted{font-size:12.5px}
+.pn-pick .pn-lamp{width:11px;height:11px;border-radius:50%;background:#3a414b;box-shadow:inset 0 0 0 1px #525a66;flex:none}
+.pn-pick .pn-item[data-led] .pn-link{color:var(--text);font-size:13px;font-weight:600;white-space:nowrap}
+.pn-pick .pn-lamp.on{background:#ffd34d;box-shadow:0 0 7px rgba(255,211,77,.6)}
+.pn-pick .pn-lamp.beat{animation:pn-beat 1s steps(1,end) infinite}
+.pn-pick .pn-lamp.blink{animation:pn-blink 1s steps(1,end) infinite}
+@keyframes pn-beat{0%,10%{background:#ffd34d;box-shadow:0 0 7px rgba(255,211,77,.6)}10.01%,100%{background:#3a414b;box-shadow:inset 0 0 0 1px #525a66}}
+@keyframes pn-blink{0%,50%{background:#ffd34d;box-shadow:0 0 7px rgba(255,211,77,.6)}50.01%,100%{background:#3a414b;box-shadow:inset 0 0 0 1px #525a66}}
+@media(prefers-reduced-motion:reduce){.pn-pick .pn-lamp.beat,.pn-pick .pn-lamp.blink{animation:none}}
+.pn-pick-notes{margin-top:8px}
+.pn-pick-notes .pn-err,.pn-pick-notes .pn-note{margin-top:3px}
+.role-halow{--rc:var(--pn-halow)}.role-rnode{--rc:var(--pn-rnode)}.role-lora{--rc:var(--pn-lora)}
+.role-i2c{--rc:var(--pn-i2c)}.role-serial{--rc:var(--pn-serial)}
+.pn-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:rgb(var(--rc));margin-right:6px;vertical-align:-1px}
+.pn-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:12px;color:var(--muted)}
+/* Lists: a board without a drawing. */
+.pn-headers{display:flex;gap:14px;flex-wrap:wrap;align-items:start;justify-content:center;margin-top:12px}
+.pn-h{border:1px solid var(--border);border-radius:8px;background:var(--code-bg);padding:8px}
+.pn-h h4{margin:0 0 8px;font-size:12.5px;color:var(--muted);font-weight:600}
+.pn-grid{display:grid;gap:4px;grid-template-columns:minmax(172px,1fr)}
+.pn-grid.dual{grid-template-columns:repeat(2,minmax(172px,1fr))}
+.pp{display:grid;grid-template-columns:24px minmax(44px,auto) 1fr;gap:6px;align-items:center;padding:4px 8px 4px 5px;
+  border-radius:6px;border-left:4px solid var(--border);background:var(--card);cursor:pointer;min-width:0}
+.pp:hover{outline:1px solid var(--accent)}
+.pp.on{outline:2px solid var(--accent)}
+.pp-n{font-size:11px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.pp-name{font-family:var(--mono);font-size:12.5px;font-weight:600;white-space:nowrap}
+.pp-fn{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp.pwr-gnd{border-left-color:#6b7280;background:transparent}
+.pp.pwr-5v{border-left-color:var(--err)}
+.pp.pwr-3v3{border-left-color:var(--warn)}
+.pp.idle{background:transparent}
+.pp.warn-off .pp-name{text-decoration:line-through;opacity:.7}
+.pp.role{border-left-color:rgb(var(--rc));background:rgb(var(--rc)/.16)}
+.pp.role .pp-fn{color:rgb(var(--rc)/1);font-weight:600;filter:brightness(.85)}
+[data-theme="dark"] .pp.role .pp-fn{filter:brightness(1.45)}
+/* The board drawing: one style for every board. A label takes the colour of what its pin carries, as the lists do. */
+.pn-wrap{--pn-mat:#eef1f5;--pn-mat-2:#d6dde6;--pn-tag:#ffffff}
+[data-theme="dark"] .pn-wrap{--pn-mat:#243442;--pn-mat-2:#0d151d;--pn-tag:#1a2530}
+.pn-board{margin-top:12px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,var(--pn-mat),var(--pn-mat-2) 140%)}
+.pn-svg{display:block;width:100%;height:auto;max-height:calc(100vh - 330px);margin:0 auto}
+.pn-svg text{user-select:none;-webkit-user-select:none}
+.pn-svg .pcb{fill:var(--mask);stroke:#3d434c;stroke-width:calc(1px*var(--k))}
+.pn-svg .part .body{fill:#2b2f35;stroke:#4b525b;stroke-width:.6}
+.pn-svg .part .legs{fill:none;stroke:#dcb95c}
+.pn-svg .part .pin1{fill:#f4f6f8}
+.pn-svg .part .metal{fill:#cdd2d9;stroke:#8d95a0;stroke-width:.8}
+.pn-svg .part .jack{fill:#e6e9ed;stroke:#8d95a0;stroke-width:.8}
+.pn-svg .part .mouth{fill:#343a43}
+.pn-svg .part .key{fill:#f4f6f8;stroke:#8d95a0;stroke-width:.8}
+.pn-svg .part .plunger{fill:#b9bfc7;stroke:#8d95a0;stroke-width:.7}
+.pn-svg .part .gold{fill:#dcb95c;stroke:#b8963a;stroke-width:.5}
+.pn-svg .silk{fill:#f4f6f8;font:600 7px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle}
+.pn-svg .silk.soc{font:700 calc(12.5px*var(--k)) var(--mono)}
+.pn-svg .silk.key{font-size:calc(12px*var(--k));font-weight:700}
+/* A crop of a large board: the piece around its header, cut out of it. */
+.pn-svg .pcb.crop{stroke:#5a626e;stroke-width:calc(1.2px*var(--k));stroke-dasharray:calc(8px*var(--k)) calc(5px*var(--k))}
+.pn-svg .pin{cursor:pointer}
+.pn-svg .pin .ring{display:none;fill:none;stroke:var(--accent);stroke-width:calc(1.6px*var(--k))}
+.pn-svg .pin:hover .ring,.pn-svg .pin.on .ring{display:inline}
+.pn-svg .pad{fill:#dcb95c;stroke:#b8963a;stroke-width:calc(1px*var(--k))}
+.pn-svg .drill{fill:var(--mask)}
+.pn-svg .lead{fill:none;stroke:#8d97a5;stroke-width:calc(1px*var(--k));opacity:.5}
+.pn-svg .pin.role .lead{stroke:rgb(var(--rc));opacity:.8}
+.pn-svg .pin.pwr-5v .lead{stroke:#ef4444;opacity:.8}
+.pn-svg .pin.pwr-3v3 .lead{stroke:#f59e0b;opacity:.8}
+.pn-svg .pin.pwr-gnd .lead{stroke:#9aa3af;opacity:.9}
+.pn-svg .tag rect{fill:var(--pn-tag);stroke:var(--border);stroke-width:calc(1px*var(--k))}
+.pn-svg .tag text{fill:var(--text);font:600 calc(13.5px*var(--k)) var(--mono)}
+.pn-svg .tag .no{fill:var(--muted);font-size:calc(11.5px*var(--k))}
+.pn-svg .tag .fn{fill:var(--muted);font:500 calc(12.5px*var(--k)) system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.pn-svg .tag .off{text-decoration:line-through}
+.pn-svg .pin.role .tag rect{fill:rgb(var(--rc));stroke:rgb(var(--rc))}
+.pn-svg .pin.role .tag text,.pn-svg .pin.role .tag .fn{fill:#0b1220}
+.pn-svg .pin.role .tag .no{fill:rgba(11,18,32,.65)}
+.pn-svg .pin.pwr-5v .tag rect{fill:#ef4444;stroke:#ef4444}
+.pn-svg .pin.pwr-5v .tag text,.pn-svg .pin.pwr-gnd .tag text{fill:#fff}
+.pn-svg .pin.pwr-5v .tag .no,.pn-svg .pin.pwr-gnd .tag .no{fill:rgba(255,255,255,.75)}
+.pn-svg .pin.pwr-3v3 .tag rect{fill:#f59e0b;stroke:#f59e0b}
+.pn-svg .pin.pwr-3v3 .tag text{fill:#1a1200}
+.pn-svg .pin.pwr-3v3 .tag .no{fill:rgba(26,18,0,.65)}
+.pn-svg .pin.pwr-gnd .tag rect{fill:#4b5563;stroke:#4b5563}
+.pn-svg .pin.on .tag rect{stroke:var(--accent);stroke-width:1.6}
+.pn-svg .pin.wait .tag rect{stroke:var(--text);stroke-width:1.6;stroke-dasharray:calc(4px*var(--k)) calc(2.5px*var(--k))}
+.pn-svg .pin.role.wait .tag rect,.pn-svg .pin.pwr-3v3.wait .tag rect{stroke:#0b1220}
+.pn-svg .pin.pwr-5v.wait .tag rect,.pn-svg .pin.pwr-gnd.wait .tag rect{stroke:#fff}
+.pn-svg .halo{display:none;fill:none;stroke:#ef4444;stroke-width:calc(2px*var(--k));stroke-dasharray:calc(4px*var(--k)) calc(3px*var(--k))}
+.pn-svg .pin.conflict .halo{display:inline}
+.pn-svg .pin.conflict .tag rect{stroke:#ef4444;stroke-width:1.8;stroke-dasharray:calc(4px*var(--k)) calc(2.5px*var(--k))}
+.pn-svg .pin.role.conflict .tag rect{stroke:#7f1d1d}
+.pn-svg.hl .pin{opacity:.2;transition:opacity .12s}
+.pn-svg.hl .pin.pwr{opacity:.45}
+.pn-svg.hl .pin.hl{opacity:1}
+.pn-wire{width:auto;min-width:300px;margin-top:8px;border-collapse:collapse;font-size:12.5px}
+.pn-wire th{text-align:left;color:var(--muted);font-weight:500;padding:2px 8px 2px 0;border-bottom:1px solid var(--border)}
+.pn-wire td{padding:3px 8px 3px 0;border-bottom:1px solid var(--border)}
+.pn-wire tr:last-child td{border-bottom:0}
+.pn-wire .mono{font-family:var(--mono)}
+.pn-param{margin-top:8px;font-size:12.5px;line-height:1.6}
+.pn-param .pn-k{display:inline-block;min-width:84px;color:var(--muted)}
+.pn-err{margin-top:6px;font-size:12.5px;color:var(--err)}
+.pn-note{margin-top:6px;font-size:12px;color:var(--muted)}
+.pn-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.pn-pick .pn-actions{margin-top:12px;flex-basis:100%;justify-content:flex-end}
+.pn-msg{margin-top:10px;font-size:13px;line-height:1.5;white-space:pre-wrap}
+.pn-msg.ok{color:var(--ok)}.pn-msg.bad{color:var(--err)}
+/* The detail card lies over the board, so the board keeps the width of the page. */
+#pins-card{position:relative}
+#pn-detail{display:none;position:absolute;right:18px;z-index:5;width:min(460px,calc(100% - 36px));max-height:min(70vh,560px);overflow:auto;
+  padding:10px 36px 10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-size:13px;
+  box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#pn-detail:not(:empty){display:block}
+#pn-detail .pn-x{position:absolute;top:3px;right:5px;padding:1px 8px;border:0;border-radius:6px;background:none;color:var(--muted);
+  font-size:20px;line-height:1.2;cursor:pointer}
+#pn-detail .pn-x:hover{color:var(--text);background:var(--code-bg)}
+#pn-detail table.data{margin-top:6px}
+.pn-banner{margin-top:10px;padding:8px 10px;border:1px solid var(--warn);border-radius:6px;font-size:12.5px}
+/* The tables and notes stay one click away, closed. */
+.pn-more{margin-bottom:16px}
+.pn-more>summary{cursor:pointer;font-size:16px;font-weight:600;color:var(--heading)}
+.pn-more[open]>summary{margin-bottom:12px}
+@media(max-width:520px){.pn-grid.dual{grid-template-columns:1fr}}
+</style>
+<h2>Pins</h2>
+<p class="muted" style="margin-top:0">What the header of this board can carry, and which pins carry it. Pick a route
+for each device; the pads are switched right away, the services follow their port, and a choice that would collide
+with another one is refused before anything changes.</p>
+
+<section class="card pn-wrap" id="pins-card">
+  <div class="pn-bar">
+    <div>
+      <strong id="pn-name">&hellip;</strong>
+      <span class="muted" id="pn-meta"></span>
+    </div>
+    <label class="muted">Show board <select id="pn-board" aria-label="Board to show"></select></label>
+  </div>
+  <div id="pn-banner"></div>
+  <div class="pn-pick" id="pn-pick"></div>
+  <div class="pn-pick-notes" id="pn-pick-notes"></div>
+  <div id="pn-headers"></div>
+  <div class="pn-legend" id="pn-legend"></div>
+  <div id="pn-msg" class="pn-msg"></div>
+  <div id="pn-detail"></div>
+</section>
+
+<details class="card pn-more">
+  <summary>Interfaces on this board</summary>
+  <table class="data" id="pn-buses">
+    <thead><tr><th>Controller</th><th>Device</th><th>Parameters</th><th>Routes to the header</th><th>Status</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</details>
+
+<details class="card pn-more" id="pn-notes">
+  <summary>Board notes</summary>
+  <ul class="muted" id="pn-notes-list" style="margin-bottom:0;line-height:1.55"></ul>
+</details>
+
+<script>
+// Pins tab. The page holds no board knowledge of its own: /pins/board/<id>
+// delivers the pin map (pins, pads, routes, claims) and /pins/data the state
+// around it (roles, what is saved, live pad registers, which devices exist).
+// The same planner runs twice - here for instant feedback, on the box for the
+// decision - so a refused choice is already marked before Apply is pressed.
+(function () {
+  var BASE = '__BASE__';
+  var state = null;      // /pins/data
+  var board = null;      // pinout/<id>.json
+  var pins = {};         // pin id -> pin
+  var sel = {};          // role id -> route id chosen in the selects
+  var focusPin = null;   // pin id shown in the detail card
+  var focusRole = null;  // role whose wiring the detail card shows
+  var ROLES = ['halow', 'rnode', 'lora', 'i2c', 'serial'];
+  var SHORT = {halow: 'HaLow', rnode: 'RNode', lora: 'LoRa', i2c: 'I2C', serial: 'Serial'};
+  // What the far end of each board signal is called on the device.
+  var DEV = {
+    uart: {TX: 'RX', RX: 'TX', RTS: 'CTS', CTS: 'RTS'},
+    spi: {SCK: 'SCK', MOSI: 'MOSI', MISO: 'MISO', CS: 'CS / NSS'},
+    i2c: {SCL: 'SCL', SDA: 'SDA'}
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+  function num(v) { return (v == null || v < 0) ? '' : String(v); }
+  function pinLabel(pid) { var p = pins[pid]; return p ? 'pin ' + p.n + ' (' + p.name + ')' : pid; }
+  function mhz(hz) { return (hz / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' MHz'; }
+  // "2 000 000 baud": grouped, with thin spaces.
+  function baud(v) { return Number(v || 0).toLocaleString('en-US').replace(/,/g, '\u2009') + ' baud'; }
+
+  function get(url) {
+    return fetch(url, {cache: 'no-store'}).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+
+  // ---- the planner, as the box runs it (pinout.cpp) ----
+  function findRoute(rid) {
+    var keys = Object.keys(board.buses || {});
+    for (var i = 0; i < keys.length; i++) {
+      var bus = board.buses[keys[i]];
+      for (var j = 0; j < bus.routes.length; j++)
+        // The map keys the buses by controller name; keep the key with the bus.
+      if (bus.routes[j].id === rid) return {bus: bus, key: keys[i], route: bus.routes[j]};
+    }
+    return null;
+  }
+  function claimFor(pid, onlyFixed) {
+    var cs = board.claims || [];
+    for (var i = 0; i < cs.length; i++) {
+      if (onlyFixed && !cs[i].fixed) continue;
+      if (cs[i].pins.indexOf(pid) >= 0) return cs[i];
+    }
+    return null;
+  }
+  function routePins(route) {
+    var out = [], k = Object.keys(route.sig);
+    for (var i = 0; i < k.length; i++) out.push(route.sig[k[i]]);
+    return out;
+  }
+  function planOf(assign) {
+    var pick = {}, active = {}, owner = {}, problems = [], displaced = {}, waits = {};
+    for (var r = 0; r < ROLES.length; r++) {
+      var role = ROLES[r], rid = assign[role];
+      if (!rid || rid === 'none') continue;
+      var kind = null;
+      for (var t = 0; t < state.roles.length; t++) if (state.roles[t].id === role) kind = state.roles[t].kind;
+      var found = findRoute(rid);
+      if (!found || found.bus.kind !== kind) {
+        problems.push({role: role, route: rid, text: 'this board has no such route for ' + SHORT[role]});
+        continue;
+      }
+      if (active[found.key]) {
+        problems.push({role: role, route: rid,
+          text: found.bus.title + ' is already taken by ' + SHORT[active[found.key]] + ' - pick another ' + found.bus.title + ' route'});
+        continue;
+      }
+      var rp = routePins(found.route), fixedPin = null, takenPin = null, takenBy = '';
+      for (var i = 0; i < rp.length; i++) {
+        var pid = rp[i];
+        if (!fixedPin && claimFor(pid, true)) fixedPin = pid;
+        if (owner[pid]) { takenPin = pid; takenBy = owner[pid]; }
+        var c = claimFor(pid, false);
+        if (c && c.reboot) waits[role] = c.label;
+      }
+      if (fixedPin) {
+        problems.push({role: role, route: rid, text: pinLabel(fixedPin) + ' is held by the board: ' + claimFor(fixedPin, true).label});
+        continue;
+      }
+      if (takenPin) {
+        problems.push({role: role, route: rid, text: 'shares ' + pinLabel(takenPin) + ' with ' + SHORT[takenBy]});
+        continue;
+      }
+      pick[role] = rid;
+      active[found.key] = role;
+      for (i = 0; i < rp.length; i++) owner[rp[i]] = role;
+      var cs = board.claims || [];
+      for (i = 0; i < cs.length; i++) {
+        if (cs[i].fixed || displaced[cs[i].id]) continue;
+        for (var j = 0; j < rp.length; j++)
+          if (cs[i].pins.indexOf(rp[j]) >= 0) { displaced[cs[i].id] = true; break; }
+      }
+    }
+    return {pick: pick, active: active, owner: owner, problems: problems,
+            displaced: Object.keys(displaced), waits: waits};
+  }
+  function plan() {
+    var a = {}, changed = false;
+    for (var i = 0; i < ROLES.length; i++) {
+      a[ROLES[i]] = sel[ROLES[i]] || 'none';
+      if (state && a[ROLES[i]] !== state.saved[ROLES[i]]) changed = true;
+    }
+    var p = planOf(a);
+    p.assign = a;
+    p.changed = changed;
+    return p;
+  }
+
+  // ---- header diagram ----
+  // The signal (TX, SCK, ...) the role's chosen route gives a pin, if any.
+  function roleSig(pl, role, pid) {
+    var found = pl.pick[role] ? findRoute(pl.pick[role]) : null;
+    if (!found) return '';
+    var sk = Object.keys(found.route.sig);
+    for (var i = 0; i < sk.length; i++) if (found.route.sig[sk[i]] === pid) return sk[i];
+    return '';
+  }
+  function pinFnText(p, pl) {
+    var role = pl.owner[p.id];
+    if (role) {
+      var sig = roleSig(pl, role, p.id);
+      return SHORT[role] + (sig ? ' \u00b7 ' + sig : '');
+    }
+    if (p.pwr) return p.pwr === 'gnd' ? 'ground' : p.pwr === '5v' ? '5 V supply' : '3.3 V supply';
+    // A pin the board uses for something says what for; the pad's function
+    // (live and wanted) is in the pin's detail panel.
+    var st = state && state.plan && state.plan.pins ? state.plan.pins[p.id] : null;
+    if (st && st.deferred && st.fn) return (p.use ? p.use + ' \u2192 ' : '') + st.fn + ' (after reboot)';
+    if (p.use) return p.use;
+    if (st && st.fn) {
+      var live = (state.here && st.have >= 0) ? fnName(p, st.have) : '';
+      if (live && live !== st.fn) return live + ' \u2192 ' + st.fn + (st.deferred ? ' (after reboot)' : '');
+      return st.fn + (st.deferred ? ' (after reboot)' : '');
+    }
+    if (p.alts && p.alts.length) return p.alts.join(', ');
+    if (p.boot >= 0) return fnName(p, p.boot);
+    return p.other || '';
+  }
+  function fnName(p, v) {
+    var k = Object.keys(p.fns || {});
+    for (var i = 0; i < k.length; i++) if (p.fns[k[i]] === v) return k[i];
+    return 'function ' + v;
+  }
+  // The numbers of a header's pins: those the map lists, or `count` in a row
+  // from `first` (1 by default).
+  function headerPins(hd) {
+    var nums = hd.pins && hd.pins.length ? hd.pins : [];
+    if (!nums.length) for (var n = hd.first || 1; n < (hd.first || 1) + hd.count; n++) nums.push(n);
+    return nums;
+  }
+  // A pin's state as class names: its role or rail, the focus ring, and a
+  // board function that a chosen route switches off.
+  function pinClasses(p, pl) {
+    var cls = pl.owner[p.id] ? ' role role-' + pl.owner[p.id] : p.pwr ? ' pwr-' + p.pwr : ' idle';
+    if (focusPin === p.id) cls += ' on';
+    var c = claimFor(p.id, false);
+    if (c && pl.displaced.indexOf(c.id) >= 0) cls += ' warn-off';
+    return cls;
+  }
+  function renderLegend(drawn) {
+    var legend = '';
+    for (var r = 0; r < ROLES.length; r++)
+      legend += '<span><span class="pn-dot" style="--rc:var(--pn-' + ROLES[r] + ')"></span>' + SHORT[ROLES[r]] + '</span>';
+    legend += '<span>' + esc(board.logic === '-' ? '' : board.logic + ' logic') + '</span>';
+    $('pn-legend').innerHTML = legend;
+  }
+  // Clicking a pin, on the board or in the lists, shows its detail panel.
+  function bindPins() {
+    var nodes = $('pn-headers').querySelectorAll('.pp, .pin');
+    for (var i = 0; i < nodes.length; i++)
+      nodes[i].onclick = (function (pid) { return function () { focusPin = focusPin === pid ? null : pid; render(); }; })(nodes[i].getAttribute('data-pin'));
+  }
+  function renderHeaders(pl) {
+    if (board.drawing) { renderBoard(pl); return; }
+    var host = $('pn-headers');
+    var html = '';
+    var heads = board.headers || [];
+    for (var h = 0; h < heads.length; h++) {
+      var hd = heads[h], nums = headerPins(hd);
+      html += '<div class="pn-h"><h4>' + esc(hd.title) + '</h4><div class="pn-grid ' + (hd.layout === 'dual' ? 'dual' : '') + '">';
+      for (var i = 0; i < nums.length; i++) {
+        var p = pinIn(hd.id, nums[i]);
+        if (!p) continue;
+        var c = claimFor(p.id, false);
+        html += '<div class="pp' + pinClasses(p, pl) + '" data-pin="' + esc(p.id) + '" title="' + esc(p.name + (c ? ' \u2014 ' + c.label : '')) + '">' +
+                '<span class="pp-n">' + p.n + '</span><span class="pp-name">' + esc(p.name) + '</span>' +
+                '<span class="pp-fn">' + esc(pinFnText(p, pl)) + '</span></div>';
+      }
+      html += '</div></div>';
+    }
+    if (!heads.length) html = '<p class="muted" id="pn-noheader"></p>';
+    host.innerHTML = html;
+    var empty = $('pn-noheader');
+    if (empty) empty.textContent = (board.notes && board.notes[0]) || 'This board has no GPIO header.';
+    renderLegend(false);
+    bindPins();
+  }
+  function pinIn(hid, n) {
+    var all = board.pins || [];
+    for (var i = 0; i < all.length; i++) if (all[i].h === hid && all[i].n === n) return all[i];
+    return null;
+  }
+
+  // ---- the board drawing ----
+  // board.drawing (pinout/<id>.json) places the outline, the sockets and each
+  // header's pads as seen from above, in units of 0.1 mm. Only what it takes to
+  // plug something in is drawn - the board, its pins, its sockets and its SoC -
+  // here, in one style for every board. A pin's label says what the pin carries
+  // and has the colour of its role, as the lists have; it stands at the far side
+  // of the drawing, in line with its pad. A pin sits by its number: the pad
+  // numbered `first` (1 by default) sits at `at`, the next number `step` further,
+  // `cols` pads to a row, and the first pad of the next row `rowstep` further (a
+  // 2x20 header: `step` right to pin 2, `cols` 2, `rowstep` down to pin 3; a
+  // header may have `count` pads more than the map has pins: the others are
+  // drawn plain, with their number for a label). `tags` "lr" puts odd pins left,
+  // even right; `tags` "right" puts both columns on the right, stacked in two
+  // columns of labels - a side stacks the label columns it gets, the one whose
+  // pins lie nearest the board's edge next to the board. `tags` "top" or
+  // "bottom" hangs a label above or below its pad; where neighbours would
+  // overlap they stand in rows counted from the board. `order` "cols" numbers
+  // the pins down the columns instead, the way the Milk-V Duo's edge pads are
+  // (pin 2 under pin 1; the next column starts beside the last pin of the first
+  // and runs back). A pin in the middle of the board is a round pad
+  // (`pad` its radius, `twin` an optional second pad; a square one when it is
+  // number 1, unless `square` is false); one on the board's edge (`edge`) is
+  // castellated: gold from the edge, cut off by it - on `len` to its
+  // through-hole (`hole`), the half-hole (`cast`) at the edge. Every board gets
+  // the same footprint, the LicheeRV Nano's; a pad whose hole sits in the edge
+  // pad itself (`len` 0) gets the one cut at the edge.
+  var TAG_ROOM = 150;      // kept free beside the board for the labels
+  var TAG_GAP = 6;         // between a label's column and the board
+  var ROW = 27;            // the height of a row of labels above or below the board, in screen pixels
+  var K = 1;               // drawing units per screen pixel, set when the board is drawn
+  function n1(v) { return Math.round(v * 10) / 10; }
+  function headerGeom(hid) {
+    var d = board.drawing;
+    return d && d.headers ? d.headers[hid] : null;
+  }
+  // Where the pad number `first + s` of a header sits, `total` pads in all, and
+  // on which side its label goes.
+  function pinPlace(hd, s, total) {
+    var g = headerGeom(hd.id);
+    if (!g || !g.at) return null;
+    var cols = g.cols || 1e9, step = g.step || [0, 0], rowstep = g.rowstep || [0, 0];
+    var row, col;
+    if (g.order === 'cols') {
+      var rows = Math.ceil(total / cols);
+      row = s % rows; col = Math.floor(s / rows);
+      if (col % 2) row = rows - 1 - row;
+    } else {
+      row = Math.floor(s / cols); col = s % cols;
+    }
+    var tags = g.tags || 'left';
+    // `lr` / `tb`: the two rows of a header get their labels on opposite sides.
+    if (tags === 'lr') tags = col % 2 ? 'right' : 'left';
+    else if (tags === 'tb') tags = col % 2 ? 'bottom' : 'top';
+    return {x: g.at[0] + step[0] * col + rowstep[0] * row,
+            y: g.at[1] + step[1] * col + rowstep[1] * row, tags: tags, col: col};
+  }
+  function stext(x, y, cls, s, anchor) {
+    return '<text x="' + n1(x) + '" y="' + n1(y) + '"' + (cls ? ' class="' + cls + '"' : '') +
+           (anchor ? ' text-anchor="' + anchor + '"' : '') + '>' + s + '</text>';
+  }
+  function box(x0, y0, w, h, cls, rx) {
+    return '<rect class="' + cls + '" x="' + n1(x0) + '" y="' + n1(y0) + '" width="' + n1(w) + '" height="' + n1(h) +
+           '" rx="' + (rx || 0) + '"/>';
+  }
+  // What a pin's label on the board says: one short line.
+  function pinFnShort(p, pl) {
+    var role = pl.owner[p.id];
+    if (role) {
+      var sig = roleSig(pl, role, p.id);
+      return SHORT[role] + (sig ? ' ' + sig : '');
+    }
+    return p.pwr ? '' : (p.brief || '');
+  }
+  // The parts, each drawn the same way on every board; `at` is its centre.
+  function partSvg(pt, cuts) {
+    var at = pt.at || [0, 0], x = at[0], y = at[1], w = pt.w || 0, h = pt.h || 0;
+    var x0 = x - w / 2, y0 = y - h / 2, lab = esc(pt.label || ''), out = pt.out || 'b';
+    var s = '<g class="part p-' + esc(pt.t) + '"><title>' + lab + '</title>';
+    if (pt.t === 'soc') {
+      // The chip: gold legs along its sides, a dot at pin 1.
+      s += '<rect class="legs" x="' + n1(x0 - 2) + '" y="' + n1(y0 - 2) + '" width="' + n1(w + 4) + '" height="' + n1(h + 4) +
+           '" style="stroke-width:7px;stroke-dasharray:1.3 2.2"/>' +
+           box(x0, y0, w, h, 'body', 1.5) + '<circle class="pin1" cx="' + n1(x0 + 3.5) + '" cy="' + n1(y0 + 3.5) + '" r="1.1"/>' +
+           stext(x, y + 2.3, 'silk soc', lab);
+    } else if (pt.t === 'usbc' || pt.t === 'usba' || pt.t === 'eth') {
+      // A socket on the board's edge: a metal shell with a dark mouth that
+      // opens to `out`.
+      var inset = pt.t === 'eth' ? 24 : pt.t === 'usba' ? 9 : 14;
+      var deep = pt.t === 'usba' ? h * 0.5 : 12;
+      s += box(x0, y0, w, h, pt.t === 'eth' ? 'jack' : 'metal', pt.t === 'usbc' ? 7 : 3);
+      if (out === 't') s += box(x0 + inset, y0, w - 2 * inset, deep, 'mouth', 1);
+      else if (out === 'l' || out === 'r') s += box(out === 'l' ? x0 : x0 + w * 0.7, y0 + inset, w * 0.3, h - 2 * inset, 'mouth', 1);
+      else s += box(x0 + inset, y0 + h - deep, w - 2 * inset, deep, 'mouth', 1);
+    } else if (pt.t === 'btn') {
+      // A push button from above: a white square with its round plunger, its
+      // name above it.
+      s += box(x0, y0, w, h, 'key', 4) +
+           '<circle class="plunger" cx="' + x + '" cy="' + n1(y + 1) + '" r="' + n1(Math.min(w, h) * 0.3) + '"/>';
+      if (pt.label) s += stext(x, y0 - 3, 'silk key', lab);
+    } else if (pt.t === 'hole') {
+      // A mounting hole: its drill, in its gold ring (`ring` = the ring's
+      // outer diameter, a thin one around the drill by default).
+      s += '<circle class="gold" cx="' + x + '" cy="' + y + '" r="' + ((pt.ring || w + 6) / 2) + '"/>';
+      cuts.push('<circle cx="' + x + '" cy="' + y + '" r="' + (w / 2 + 0.6) + '"/>');
+    } else if (pt.t === 'pads') {
+      // A row of pads that is no GPIO header (a board's Ethernet leads): gold
+      // rings with their holes, `n` of them `step` apart around `at`, nothing
+      // printed.
+      var n = pt.n || 1, ps = pt.step || [0, 0], pr = pt.pad || 8, ph = (pt.hole || 5) + 0.6;
+      for (var j = 0; j < n; j++) {
+        var px = x + ps[0] * (j - (n - 1) / 2), py = y + ps[1] * (j - (n - 1) / 2);
+        s += '<circle class="gold" cx="' + n1(px) + '" cy="' + n1(py) + '" r="' + pr + '"/>';
+        cuts.push('<circle cx="' + n1(px) + '" cy="' + n1(py) + '" r="' + n1(ph) + '"/>');
+      }
+    }
+    return s + '</g>';
+  }
+  // Into the board, from a pin that sits on its edge.
+  function edgeDir(at, w, h) {
+    if (at.x <= 1) return [1, 0];
+    if (at.x >= w - 1) return [-1, 0];
+    if (at.y <= 1) return [0, 1];
+    return [0, -1];
+  }
+  function renderBoard(pl) {
+    var d = board.drawing, w = d.w, h = d.h, heads = board.headers || [];
+    var parts = d.parts || [], ps = '', s = '', pinsSvg = '', cuts = [], i, top = 0, bottom = h, hi, side;
+    for (i = 0; i < parts.length; i++) {
+      ps += partSvg(parts[i], cuts);
+      var pa = parts[i].at || [0, 0];
+      // A socket may hang over the edge of the board.
+      top = Math.min(top, pa[1] - (parts[i].h || 0) / 2);
+      bottom = Math.max(bottom, pa[1] + (parts[i].h || 0) / 2);
+    }
+    // `pieces`: a crop cut where nothing lies, so that two headers far apart
+    // on the board both fit into it; one outline otherwise.
+    var outlines = d.pieces || [[0, 0, w, h]];
+    for (i = 0; i < outlines.length; i++)
+      s += '<rect class="pcb' + (d.crop ? ' crop' : '') + '" x="' + outlines[i][0] + '" y="' + outlines[i][1] + '" width="' + outlines[i][2] +
+           '" height="' + outlines[i][3] + '" rx="' + (d.crop ? 0 : d.r || 0) + '"/>';
+    s += ps;
+
+    // Which columns of labels a side gets: the pads of one column of one header
+    // that go to a side. The columns of a side are stacked, the one whose pads
+    // lie nearest the board's edge first, next to the board.
+    var lays = [], groups = {left: {}, right: {}}, deep = {left: 0, right: 0}, tb = {top: [], bottom: []}, rows = {top: 0, bottom: 0};
+    for (hi = 0; hi < heads.length; hi++) {
+      var hd = heads[hi], g = headerGeom(hd.id), lay = {hd: hd, g: g, at: []};
+      lays.push(lay);
+      if (!g || !g.at) continue;
+      var step = g.step || [0, 0], e = g.edge;
+      lay.first = g.first || hd.first || 1;
+      lay.total = g.count || headerPins(hd).length;
+      lay.pitch = Math.sqrt(step[0] * step[0] + step[1] * step[1]) || 25.4;
+      lay.r = g.pad || Math.min(9, lay.pitch * 0.33);
+      lay.len = e ? e.len || 12.9 : 0;
+      lay.rad = e ? (e.pw || 12.2) / 2 : lay.r;
+      for (i = 0; i < lay.total; i++) {
+        var pl1 = pinPlace(hd, i, lay.total);
+        if (!pl1) continue;
+        lay.at.push(pl1);
+        if (pl1.tags === 'top' || pl1.tags === 'bottom')
+          tb[pl1.tags].push({at: pl1, n: lay.first + i, p: pinIn(hd.id, lay.first + i), pl: pl});
+        if (pl1.tags !== 'left' && pl1.tags !== 'right') continue;
+        side = pl1.tags;
+        pl1.key = hd.id + ':' + Math.round(pl1.x * 10);
+        // `near`: how far the column's pads lie from that edge; `lip`: where
+        // they begin, seen from the middle of the board.
+        var sg = side === 'right' ? 1 : -1, near = sg > 0 ? w - pl1.x : pl1.x, gr = groups[side][pl1.key];
+        if (!gr) gr = groups[side][pl1.key] = {near: near, lip: pl1.x, y0: pl1.y, y1: pl1.y};
+        gr.near = Math.min(gr.near, near);
+        gr.lip = sg > 0 ? Math.min(gr.lip, pl1.x - sg * lay.rad) : Math.max(gr.lip, pl1.x - sg * lay.rad);
+        gr.y0 = Math.min(gr.y0, pl1.y);
+        gr.y1 = Math.max(gr.y1, pl1.y);
+      }
+    }
+    for (side in groups) {
+      var cols = Object.keys(groups[side]), sg = side === 'right' ? 1 : -1;
+      cols.sort(function (a, b) { return groups[side][a].near - groups[side][b].near; });
+      for (i = 0; i < cols.length; i++) {
+        var gr = groups[side][cols[i]];
+        gr.bend = gr.lip;
+        gr.rank = 0;
+        for (var j = 0; j < i; j++) {
+          var go = groups[side][cols[j]];
+          // Behind a column it shares rows with; its lines then turn only past
+          // the pads of that one.
+          if (go.y1 < gr.y0 - 20 || go.y0 > gr.y1 + 20) continue;
+          gr.rank = Math.max(gr.rank, go.rank + 1);
+          gr.bend = sg > 0 ? Math.max(gr.bend, go.bend) : Math.min(gr.bend, go.bend);
+        }
+        deep[side] = Math.max(deep[side], gr.rank);
+      }
+    }
+    // Room for the labels: a column of it per stacked column, and only a
+    // strip on a side that gets none.
+    var m = TAG_ROOM + TAG_GAP, none = 12;
+    var mL = Object.keys(groups.left).length ? m + TAG_ROOM * deep.left : none;
+    var mR = Object.keys(groups.right).length ? m + TAG_ROOM * deep.right : none;
+    var vtop0 = Math.min(-10, top - 10), vbot0 = Math.max(h + 10, bottom + 10), vw = w + mL + mR + 40;
+    // One style at every size: what is sized in screen pixels is scaled to the
+    // drawing's units by K, from the room the page gives the drawing. A row of
+    // labels above or below the board takes ROW pixels of that room; which of
+    // them share a row depends on their width, so on K - settled in a few
+    // rounds, each at most one row further out.
+    var availW = Math.max(200, $('pn-headers').clientWidth - 2), availH = Math.max(160, window.innerHeight - 330);
+    K = Math.max((w + mL + mR) / availW, (vbot0 - vtop0) / availH);
+    for (i = 0; i < 3; i++) {
+      rows.top = labelRows(tb.top); rows.bottom = labelRows(tb.bottom);
+      K = Math.max((w + mL + mR) / availW, (vbot0 - vtop0) / Math.max(60, availH - ROW * (rows.top + rows.bottom)));
+    }
+    var vtop = vtop0 - rows.top * ROW * K, vbot = vbot0 + rows.bottom * ROW * K;
+    for (hi = 0; hi < lays.length; hi++) {
+      var lay = lays[hi], g = lay.g, hd = lay.hd;
+      if (!g || !g.at) continue;
+      var r = lay.r, pitch = lay.pitch;
+      for (i = 0; i < lay.total; i++) {
+        var at = lay.at[i], n = lay.first + i, p = pinIn(hd.id, n);
+        if (!at) continue;
+        var side = at.tags, toSide = side === 'left' || side === 'right', grp = toSide ? groups[side][at.key] : null, rk = grp ? grp.rank : 0;
+        // A side that stacks columns leaves a lane between two rows of labels
+        // for the lines of the next column.
+        var th = toSide ? Math.min(23 * K, pitch * (deep[side] ? 0.62 : 0.8)) : 23 * K;
+        // A pad that no pin of the map sits on is drawn plain, its number for
+        // a label.
+        var cls = 'pin', txt = '<tspan class="no">' + n + '</tspan>', c = null, title = '';
+        if (p) {
+          cls += pinClasses(p, pl);
+          var st = state && state.plan && state.plan.pins ? state.plan.pins[p.id] : null;
+          if (st && st.deferred) cls += ' wait';
+          for (var q = 0; q < pl.problems.length; q++) {
+            var f = findRoute(pl.problems[q].route);
+            if (f && routePins(f.route).indexOf(p.id) >= 0) cls += ' conflict';
+          }
+          c = claimFor(p.id, false);
+          title = '<title>' + esc(p.name + (c ? ' \u2014 ' + c.label : '')) + '</title>';
+          txt += '<tspan class="nm" dx="' + n1(4 * K) + '">' + esc(p.name) + '</tspan>';
+          var fn = pinFnShort(p, pl);
+          if (fn) txt += '<tspan class="fn" dx="' + n1(5 * K) + '">' + esc(fn) + '</tspan>';
+          if (cls.indexOf(' warn-off') >= 0 && pl.owner[p.id] && p.brief)
+            txt += '<tspan class="fn off" dx="' + n1(5 * K) + '">' + esc(p.brief) + '</tspan>';
+        }
+        var one = '<g class="' + (p ? cls + '" data-pin="' + esc(p.id) + '">' + title : 'plain">');
+        var ax = at.x, ay = at.y;      // where its ring and its line meet the pad
+        if (g.edge) {
+          // Castellated: gold from the edge of the board, cut off by it - on
+          // `len` to its through-hole, the half-hole at the edge cut out of the
+          // pad; a pad whose hole sits in the edge pad itself gets that one cut.
+          var dv = edgeDir(at, w, h), nv = [dv[1], -dv[0]], e = g.edge;
+          var len = lay.len, hw = lay.rad, hole = e.hole || 4.45;
+          var p2x = at.x + dv[0] * len, p2y = at.y + dv[1] * len;
+          var dpath = 'M' + n1(at.x + nv[0] * hw) + ' ' + n1(at.y + nv[1] * hw) +
+                      'L' + n1(p2x + nv[0] * hw) + ' ' + n1(p2y + nv[1] * hw) +
+                      'A' + hw + ' ' + hw + ' 0 0 1 ' + n1(p2x - nv[0] * hw) + ' ' + n1(p2y - nv[1] * hw) +
+                      'L' + n1(at.x - nv[0] * hw) + ' ' + n1(at.y - nv[1] * hw) + 'Z';
+          one += '<path class="pad" d="' + dpath + '"/>';
+          cuts.push('<circle cx="' + n1(at.x) + '" cy="' + n1(at.y) + '" r="' + ((e.cast || 4.6) + 0.7) + '"/>');
+          if (len >= (e.cast || 4.6))      // a hole of its own, further in
+            cuts.push('<circle cx="' + n1(p2x) + '" cy="' + n1(p2y) + '" r="' + (hole + 0.6) + '"/>');
+          one += '<circle class="ring" cx="' + n1(p2x) + '" cy="' + n1(p2y) + '" r="' + n1(hole + 3) + '"/>' +
+                 '<circle class="halo" cx="' + n1(p2x) + '" cy="' + n1(p2y) + '" r="' + n1(hole + 5.4) + '"/>';
+        } else {
+          var pads = [{x: ax, y: ay}];
+          if (g.twin) pads.push({x: ax + g.twin[0], y: ay + g.twin[1]});
+          for (q = 0; q < pads.length; q++)
+            one += (n === 1 && g.square !== false
+                    ? box(pads[q].x - r, pads[q].y - r, 2 * r, 2 * r, 'pad', 1.4)
+                    : '<circle class="pad" cx="' + n1(pads[q].x) + '" cy="' + n1(pads[q].y) + '" r="' + r + '"/>') +
+                   '<circle class="drill" cx="' + n1(pads[q].x) + '" cy="' + n1(pads[q].y) + '" r="' + n1(r * 0.42) + '"/>';
+          one += '<circle class="ring" cx="' + n1(ax) + '" cy="' + n1(ay) + '" r="' + n1(r + 2.2) + '"/>' +
+                 '<circle class="halo" cx="' + n1(ax) + '" cy="' + n1(ay) + '" r="' + n1(r + 3.6) + '"/>';
+        }
+        // The label at the far side of the drawing, on a line from the pad:
+        // number, name, and what it carries. One of a side's second column sits
+        // between two rows of the first, and its line runs in the lane between
+        // them, past the pads of the first.
+        var cy = rk ? at.y + pitch / 2 : at.y;
+        var tag = '<g class="tag" data-side="' + side + '" data-cy="' + n1(cy) + '" data-th="' + n1(th) + '" data-rank="' + rk + '"><rect/>';
+        var tx, ty, anchor = 'start', line, reach = g.edge ? 1.5 : r + 1.5;
+        if (rk) {
+          var sg = side === 'right' ? 1 : -1, mx = grp.bend;
+          line = '<polyline class="lead" data-pts="' + n1(at.x + sg * lay.rad * 0.71) + ' ' + n1(at.y + lay.rad * 0.71) +
+                 ' ' + n1(mx) + ' ' + n1(cy) + '"/>';
+          tx = side === 'right' ? w + mR - 7 * K - rk * TAG_ROOM : -mL + 7 * K + rk * TAG_ROOM;
+          anchor = side === 'right' ? 'end' : 'start';
+          ty = cy + 4.9 * K;
+        } else if (side === 'left') {
+          tx = -mL + 7 * K; ty = at.y + 4.9 * K;
+          line = '<line class="lead" x2="' + n1(ax - reach) + '" y1="' + n1(ay) + '" y2="' + n1(ay) + '"/>';
+        } else if (side === 'right') {
+          tx = w + mR - 7 * K; ty = at.y + 4.9 * K; anchor = 'end';
+          line = '<line class="lead" x1="' + n1(ax + reach) + '" y1="' + n1(ay) + '" y2="' + n1(ay) + '"/>';
+        } else {
+          // Above or below the board, centred on its pad and as many rows out
+          // as its neighbours leave room for; its line runs straight down to it.
+          var up = side === 'top', y0 = up ? vtop + (at.row || 0) * ROW * K : vbot - th - (at.row || 0) * ROW * K;
+          tx = at.x; ty = y0 + th / 2 + 4.9 * K; anchor = 'middle';
+          tag = '<g class="tag" data-side="' + side + '" data-th="' + n1(th) + '" data-y="' + n1(y0) + '"><rect/>';
+          line = '<line class="lead" x1="' + n1(ax) + '" x2="' + n1(ax) + '" ' + (up ? 'y2="' + n1(ay - reach) + '"' : 'y1="' + n1(ay + reach) + '"') + '/>';
+        }
+        pinsSvg += one + line + tag + stext(tx, ty, '', txt, anchor) + '</g></g>';
+      }
+    }
+    var vh0 = vtop - 20;
+    // Holes are cut out of the board: what lies behind it shows through.
+    var cut = '<mask id="pn-cut" maskUnits="userSpaceOnUse" x="' + (-mL - 20) + '" y="' + n1(vh0) + '" width="' + n1(vw) + '" height="' +
+              n1(vbot - vtop + 40) + '"><rect x="' + (-mL - 20) + '" y="' + n1(vh0) + '" width="' + n1(vw) + '" height="' + n1(vbot - vtop + 40) +
+              '" fill="#fff"/>' + cuts.join('') + '</mask>';
+    var svg = '<svg class="pn-svg" width="1000" viewBox="' + (-mL) + ' ' + n1(vtop) + ' ' + (w + mL + mR) + ' ' + n1(vbot - vtop) +
+              '" style="--mask:' + esc(d.mask || '#14171c') + '" role="img" aria-label="Board ' + esc(board.name) + ' from above">' +
+              '<defs>' + cut + '</defs><g mask="url(#pn-cut)">' + s + pinsSvg + '</g></svg>';
+    // `crop`: a large board is shown as the piece around its header.
+    $('pn-headers').innerHTML = '<div class="pn-board">' + svg + '</div>';
+    $('pn-headers').querySelector('.pn-svg').style.setProperty('--k', K.toFixed(3));
+    fitTags();
+    renderLegend(true);
+    bindPins();
+  }
+  // A label hugs its text, so its box and the line from its pad are placed once
+  // the text is in the page.
+  function fitTags() {
+    var tags = $('pn-headers').querySelectorAll('g.tag');
+    for (var i = 0; i < tags.length; i++) {
+      var t = tags[i], rect = t.querySelector('rect'), line = t.parentNode.querySelector('.lead'), b;
+      try { b = t.querySelector('text').getBBox(); } catch (e) { continue; }
+      if (!b.width) continue;
+      var side = t.getAttribute('data-side'), th = +t.getAttribute('data-th'), cy = +t.getAttribute('data-cy');
+      var x0 = n1(b.x - 7 * K), x1 = n1(b.x + b.width + 7 * K);
+      rect.setAttribute('x', x0);
+      rect.setAttribute('width', n1(b.width + 14 * K));
+      rect.setAttribute('height', th);
+      if (side === 'left' || side === 'right') {
+        rect.setAttribute('y', n1(cy - th / 2));
+        if (!line) continue;
+        if (+t.getAttribute('data-rank'))
+          line.setAttribute('points', line.getAttribute('data-pts') + ' ' + (side === 'right' ? n1(x0 - 2) : n1(x1 + 2)) + ' ' + n1(cy));
+        else if (side === 'left') line.setAttribute('x1', x1 + 2);
+        else line.setAttribute('x2', x0 - 2);
+      } else {
+        var up = side === 'top', y0 = +t.getAttribute('data-y');
+        rect.setAttribute('y', n1(y0));
+        if (line) line.setAttribute(up ? 'y1' : 'y2', n1(up ? y0 + th + 2 : y0 - 2));
+      }
+    }
+  }
+  // How wide a label comes out, in the drawing's units: its number, the pin's
+  // name and what it carries, with the label's padding - enough to keep the
+  // rows of labels above and below the board clear of each other.
+  function labelWidth(p, n, pl) {
+    var w = 6.9 * String(n).length + 14;
+    if (p) {
+      var fn = pinFnShort(p, pl);
+      w += 4 + 8.1 * String(p.name).length;
+      if (fn) w += 5 + 7 * fn.length;
+      if (pinClasses(p, pl).indexOf(' warn-off') >= 0 && pl.owner[p.id] && p.brief) w += 5 + 7 * p.brief.length;
+    }
+    return w * K;
+  }
+  // The labels a side above or below the board gets, left to right, each into
+  // the row nearest the board where it clears its neighbours'; says how many
+  // rows they take.
+  function labelRows(list) {
+    var taken = [];
+    list.sort(function (a, b) { return a.at.x - b.at.x; });
+    for (var i = 0; i < list.length; i++) {
+      var x = list[i].at.x, hw = labelWidth(list[i].p, list[i].n, list[i].pl) / 2 + 3 * K, r = 0;
+      while (taken[r] && taken[r].some(function (o) { return o.x1 > x - hw && o.x0 < x + hw; })) r++;
+      (taken[r] = taken[r] || []).push({x0: x - hw, x1: x + hw});
+      list[i].at.row = r;
+    }
+    return taken.length;
+  }
+  // Hovering a device lights up its pins on the board; hovering a pin that
+  // carries a role lights up that role's pins and its device.
+  function light(svg, role) {
+    svg.classList.toggle('hl', !!role);
+    var ps = svg.querySelectorAll('.pin');
+    for (var i = 0; i < ps.length; i++)
+      ps[i].classList.toggle('hl', !!role && ps[i].classList.contains('role-' + role));
+    var ls = $('pn-pick').querySelectorAll('.pn-item[data-role]');
+    for (i = 0; i < ls.length; i++) ls[i].classList.toggle('hl', !!role && ls[i].getAttribute('data-role') === role);
+  }
+  function bindHover() {
+    var svg = $('pn-headers').querySelector('.pn-svg');
+    if (!svg) return;
+    var labels = $('pn-pick').querySelectorAll('.pn-item[data-role]'), i;
+    for (i = 0; i < labels.length; i++)
+      labels[i].onmouseenter = (function (role) {
+        return function () { light(svg, plan().pick[role] ? role : null); };
+      })(labels[i].getAttribute('data-role'));
+    for (i = 0; i < labels.length; i++) labels[i].onmouseleave = function () { light(svg, null); };
+    var ps = svg.querySelectorAll('.pin');
+    for (i = 0; i < ps.length; i++)
+      ps[i].onmouseenter = (function (el) {
+        return function () {
+          var role = null;
+          for (var r = 0; r < ROLES.length; r++) if (el.classList.contains('role-' + ROLES[r])) role = ROLES[r];
+          light(svg, role);
+        };
+      })(ps[i]);
+  }
+
+  // ---- the detail card: how to wire a device, and one pin ----
+  function renderDetail(pl) {
+    var host = $('pn-detail'), html = '';
+    var p = pins[focusPin];
+    var role = p ? (pl.owner[p.id] || null) : focusRole;
+    if (role && pl.pick[role]) {
+      var wf = findRoute(pl.pick[role]);
+      if (wf)
+        html += '<div>How to wire <strong>' + esc(SHORT[role]) + '</strong> <span class="muted">' +
+                esc(wf.bus.title + ' \u00b7 ' + wf.route.label + ' \u00b7 /dev/' + wf.bus.dev) + '</span></div>' +
+                wiring(role, wf) + '<div class="pn-param">' + paramText(role, wf) + '</div>';
+    }
+    if (p) {
+      var st = state && state.plan && state.plan.pins ? state.plan.pins[p.id] : null;
+      html += '<div><strong>' + esc(p.name) + '</strong> <span class="muted">' + esc(headerTitle(p.h)) + ' \u00b7 pin ' + p.n +
+              '</span>' + (p.pad ? ' <span class="muted">\u00b7 pad ' + esc(p.pad) + '</span>' : '') +
+              // A power pin names its rail, not the logic level of the signals.
+              (p.pwr ? (p.pwr === 'gnd' ? '' : ' <span class="muted">\u00b7 ' + (p.pwr === '5v' ? '5 V' : '3.3 V') + '</span>')
+                     : (p.logic || board.logic !== '-' ? ' <span class="muted">\u00b7 ' + esc(board.logic) + '</span>' : ''));
+      if (p.use) html += '<div class="muted">On the board: ' + esc(p.use) + '</div>';
+      if (p.note) html += '<div class="muted">' + esc(p.note) + '</div>';
+      if (role) html += '<div>Carries <strong>' + SHORT[role] + '</strong>: ' + esc(pinFnText(p, pl)) + '</div>';
+      var fk = Object.keys(p.fns || {});
+      if (fk.length) {
+        html += '<table class="data"><thead><tr><th>Function</th><th>Value</th><th></th></tr></thead><tbody>';
+        var live = (state.here && st && st.have >= 0) ? st.have : -1;
+        for (var i = 0; i < fk.length; i++) {
+          var mark = '';
+          if (live === p.fns[fk[i]]) mark = '<span class="badge ok">live</span>';
+          else if (st && st.want === p.fns[fk[i]]) mark = '<span class="badge">next</span>';
+          html += '<tr><td>' + esc(fk[i]) + '</td><td class="mono">' + p.fns[fk[i]] + '</td><td>' + mark + '</td></tr>';
+        }
+        html += '</tbody></table>';
+      } else if (p.alts && p.alts.length) {
+        html += '<div>Can carry: ' + esc(p.alts.join(', ')) + '</div>';
+      }
+      if (p.other) html += '<div>' + esc(p.other) + '</div>';
+      html += '</div>';
+    }
+    host.innerHTML = html ? '<button type="button" class="pn-x" aria-label="Close" title="Close">\u00d7</button>' + html : '';
+    if (html) {
+      // Over the half of the board away from the pins it talks about.
+      var boardEl = $('pn-headers').querySelector('.pn-board');
+      var px = $('pn-headers').querySelectorAll(p ? '.pin[data-pin="' + p.id + '"] .pad' : '.pin.role-' + role + ' .pad');
+      var br = boardEl ? boardEl.getBoundingClientRect() : null, cx = 0, cy = 0;
+      for (var k = 0; k < px.length; k++) {
+        var q = px[k].getBoundingClientRect();
+        cx += q.left + q.width / 2;
+        cy += q.top + q.height / 2;
+      }
+      host.style.top = host.style.bottom = host.style.left = host.style.right = '';
+      host.style.right = '18px';
+      host.style.top = ($('pn-headers').offsetTop + 12) + 'px';
+      if (br && px.length) {
+        if (cx / px.length > br.left + br.width / 2) { host.style.right = ''; host.style.left = '18px'; }
+        if (cy / px.length < br.top + br.height / 2) {
+          host.style.top = '';
+          host.style.bottom = (host.parentNode.getBoundingClientRect().bottom - br.bottom + 12) + 'px';
+        }
+      }
+      host.querySelector('.pn-x').onclick = function () { focusPin = null; focusRole = null; render(); };
+    }
+  }
+  function headerTitle(hid) {
+    var hs = board.headers || [];
+    for (var i = 0; i < hs.length; i++) if (hs[i].id === hid) return hs[i].title;
+    return hid;
+  }
+
+  // ---- the picks ----
+
+  function roleOptions(role) {
+    var html = '<option value="none">Not used</option>', keys = Object.keys(board.buses);
+    for (var i = 0; i < keys.length; i++) {
+      var bus = board.buses[keys[i]];
+      if (bus.kind !== role.kind) continue;
+      for (var j = 0; j < bus.routes.length; j++) {
+        var rt = bus.routes[j], rp = routePins(rt), nums = [];
+        for (var k = 0; k < rp.length; k++) if (pins[rp[k]]) nums.push(pins[rp[k]].n);
+        html += '<option value="' + esc(rt.id) + '">' + esc(bus.title + ' \u00b7 ' + rt.label + ' \u00b7 pins ' + nums.join('/')) + '</option>';
+      }
+    }
+    return html;
+  }
+  function powerPins(kind) {
+    var all = board.pins || [], out = [];
+    for (var i = 0; i < all.length; i++) if (all[i].pwr === kind) out.push(all[i].n);
+    return out;
+  }
+  function wiring(role, found) {
+    var rt = found.route, dev = DEV[found.bus.kind] || {};
+    var html = '<table class="pn-wire"><thead><tr><th>' + esc(SHORT[role] + ' side') + '</th><th>Board header</th></tr></thead><tbody>';
+    var sk = Object.keys(rt.sig);
+    for (var i = 0; i < sk.length; i++) {
+      var p = pins[rt.sig[sk[i]]];
+      html += '<tr><td>' + esc(dev[sk[i]] || sk[i]) + '</td><td><span class="mono">' + esc(sk[i]) + '</span> \u00b7 ' + esc(pinLabel(rt.sig[sk[i]])) + '</td></tr>';
+    }
+    if (found.bus.kind === 'uart') {
+      html += '<tr><td>GND</td><td>' + esc(groundText()) + '</td></tr>';
+      var v33 = powerPins('3v3'), v5 = powerPins('5v');
+      if (v33.length || v5.length)
+        html += '<tr><td>power</td><td class="muted">' + esc((v33.length ? '3V3 pin' + (v33.length > 1 ? 's' : '') + ' ' + v33.join(', ') : '') +
+               (v33.length && v5.length ? ' \u00b7 ' : '') + (v5.length ? '5V pin' + (v5.length > 1 ? 's' : '') + ' ' + v5.join(', ') : '')) + '</td></tr>';
+    }
+    return html + '</tbody></table>';
+  }
+  function groundText() {
+    var g = powerPins('gnd');
+    return g.length ? 'GND pin' + (g.length > 1 ? 's' : '') + ' ' + g.slice(0, 4).join(', ') + (g.length > 4 ? ' \u2026' : '') : 'GND';
+  }
+  function paramText(role, found) {
+    var bus = found.bus, dev = '/dev/' + bus.dev, rows = [], cfg = state.config || {};
+    if (role === 'halow') {
+      rows.push(['Protocol', 'SLIP (ldattach, sl0)']);
+      rows.push(['Speed', baud(state.here && +cfg.slip_baud > 0 ? cfg.slip_baud : bus.baud) + ' - set on the HaLow card']);
+      rows.push(['Device', dev]);
+      if (state.here) rows.push(['Link', cfg.slip_enabled ? 'enabled, now on ' + cfg.slip_device : 'disabled (enable on the Reticulum tab)']);
+    } else if (role === 'rnode') {
+      rows.push(['Protocol', 'KISS (RNodeInterface)']);
+      rows.push(['Speed', '115200 baud 8N1']);
+      rows.push(['Device', dev]);
+      if (state.here) rows.push(['Link', 'transport ' + cfg.rnode_transport + ', now on ' + cfg.rnode_device]);
+    } else if (role === 'lora') {
+      rows.push(['Mode', 'SPI mode 0, up to ' + mhz(bus.hz || 10000000)]);
+      rows.push(['Device', dev]);
+      rows.push(['Needs', 'a KISS bridge on this box or RNode firmware on the modem']);
+    } else if (role === 'i2c') {
+      rows.push(['Speed', (bus.khz || 100) + ' kHz']);
+      rows.push(['Device', dev]);
+    } else {
+      rows.push(['Format', '8N1, speed set by your service']);
+      rows.push(['Device', dev]);
+    }
+    // Whether the device node exists is a fact about this box, not about a
+    // board shown for reference.
+    if (state.here) {
+        var present = (state.devices || {})[dev] !== false;
+        rows.push(['Port', present ? 'present in /dev' : 'not present (controller disabled in the device tree?)']);
+    }
+    var html = '';
+    for (var i = 0; i < rows.length; i++) html += '<div><span class="pn-k">' + esc(rows[i][0]) + '</span>' + esc(rows[i][1]) + '</div>';
+    return html;
+  }
+  function roleDef(role) {
+    for (var t = 0; t < state.roles.length; t++) if (state.roles[t].id === role) return state.roles[t];
+    return null;
+  }
+  // What is worth saying about a picked device, one line each.
+  function roleNotes(pl, role) {
+    var found = pl.pick[role] ? findRoute(pl.pick[role]) : null, out = [];
+    if (!found) return out;
+    if (pl.waits[role])
+      out.push('<span class="badge warn">reboot</span> ' + SHORT[role] + ' takes the pads of the ' + esc(pl.waits[role]) +
+               ' - that function stays off while they are used, and the switch is made at the next boot.');
+    if (state.here && state.pending && state.pending[role])
+      out.push('<span class="badge warn">pending</span> ' + SHORT[role] + ': saved - ' +
+               (state.pending[role] === 'none' ? 'it takes effect at the next reboot.'
+                : '<span class="mono">' + esc(state.pending[role]) + '</span> stays in effect until the next reboot.'));
+    return out;
+  }
+  function renderPick(pl) {
+    var html = '', i;
+    for (i = 0; i < ROLES.length; i++) {
+      var role = ROLES[i], def = roleDef(role);
+      if (!def) continue;
+      var bad = '';
+      for (var j = 0; j < pl.problems.length; j++) if (pl.problems[j].role === role) bad = 'bad';
+      html += '<span class="pn-item role-' + role + '" data-role="' + role + '" title="' + esc(def.title + ' - ' + def.what) + '">' +
+              '<span class="pn-dot"></span>' +
+              '<a href="#" class="pn-link" data-role="' + role + '" title="How to wire it">' + esc(SHORT[role]) + '</a>' +
+              '<select id="pn-sel-' + role + '" class="' + bad + '"' + (state.here ? '' : ' disabled') +
+              ' aria-label="' + esc(def.title) + '">' + roleOptions(def) + '</select></span>';
+    }
+    // The user LED, on a board whose map has one: what it shows, applied on its own.
+    if (board.led && state.led) {
+      var title = board.led.title || 'User LED', opts = '';
+      for (i = 0; i < LED_MODES.length; i++)
+        opts += '<option value="' + LED_MODES[i] + '">' + LED_MODES[i].charAt(0).toUpperCase() + LED_MODES[i].slice(1) + '</option>';
+      var busy = !!state.led.busy;      // a route in use has the LED's pin
+      html += '<span class="pn-item" data-led="1" title="' + esc(title + ' - what the LED on the board shows') + '">' +
+              '<span class="pn-lamp ' + (busy ? '' : lampClass(state.led.mode)) + '"></span>' +
+              '<span class="pn-link">' + esc(board.led.label || 'LED') + '</span>' +
+              '<select id="pn-led"' + (state.here && !busy ? '' : ' disabled') + ' aria-label="' + esc(title) + '">' + opts + '</select></span>';
+    }
+    html += '<span class="pn-actions"><button type="button" class="btn-primary" id="pn-apply">Apply</button>' +
+            '<span class="muted" id="pn-dirty"></span></span>';
+    $('pn-pick').innerHTML = html;
+    for (i = 0; i < ROLES.length; i++) {
+      var s = $('pn-sel-' + ROLES[i]);
+      if (!s) continue;
+      s.value = sel[ROLES[i]] || 'none';
+      s.onchange = (function (role) { return function () { sel[role] = this.value; render(); }; })(ROLES[i]);
+    }
+    // A device's name shows how to wire it, in the detail card over the board.
+    var links = $('pn-pick').querySelectorAll('a.pn-link');
+    for (i = 0; i < links.length; i++)
+      links[i].onclick = (function (role) {
+        return function (ev) {
+          ev.preventDefault();
+          focusRole = focusRole === role ? null : role;
+          focusPin = null;
+          render();
+        };
+      })(links[i].getAttribute('data-role'));
+    $('pn-apply').onclick = apply;
+    var led = $('pn-led');
+    if (led) {
+      led.value = state.led.mode;
+      led.onchange = setLed;
+    }
+  }
+  var LED_MODES = ['off', 'on', 'heartbeat', 'traffic', 'status'];
+  // How the lamp beside the select previews a mode.
+  function lampClass(mode) {
+    return mode === 'on' ? 'on' : mode === 'heartbeat' ? 'beat' : mode === 'traffic' || mode === 'status' ? 'blink' : '';
+  }
+  // The LED's mode is applied on its own, right away: no Apply button.
+  function setLed() {
+    var el = $('pn-led'), mode = el.value;
+    el.disabled = true;
+    fetch(BASE + '/pins/led', {method: 'POST', cache: 'no-store',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'mode=' + encodeURIComponent(mode)})
+      .then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+          return j;
+        });
+      })
+      .then(function (st) {
+        var msg = st.message || '';
+        state = st;
+        render();
+        show(msg, 'ok');
+      })
+      .catch(function (e) {
+        el.disabled = !state.here;
+        show('Not applied: ' + e.message, 'bad');
+      });
+  }
+  // What the board says about the picks, right under them.
+  function renderPickNotes(pl) {
+    var html = '', i, j;
+    for (i = 0; i < pl.problems.length; i++)
+      html += '<div class="pn-err">' + esc(SHORT[pl.problems[i].role] + ': ' + pl.problems[i].text) + '</div>';
+    for (i = 0; i < ROLES.length; i++) {
+      var ns = roleNotes(pl, ROLES[i]);
+      for (j = 0; j < ns.length; j++) html += '<div class="pn-note">' + ns[j] + '</div>';
+    }
+    if (board.led && state.led && state.led.busy) {
+      var lp = pins[board.led.pin];
+      html += '<div class="pn-note">' + esc((board.led.title || 'User LED') + ': off - pin ' + (lp ? lp.n : board.led.pin) +
+              ' is in use by a route; set that device to Not used to get the LED back') + '.</div>';
+    } else if (board.led && state.led && state.here && state.led.mode !== 'off' && !state.led.running)
+      html += '<div class="pn-err">The LED helper (S33led) is not running</div>';
+    $('pn-pick-notes').innerHTML = html;
+  }
+
+  // ---- interfaces table + notes ----
+  function renderBuses() {
+    var host = $('pn-buses').querySelector('tbody'), html = '', keys = Object.keys(board.buses);
+    for (var i = 0; i < keys.length; i++) {
+      var bus = board.buses[keys[i]], param = '', routes = [];
+      if (bus.kind === 'uart') param = baud(bus.baud || 115200) + ' 8N1';
+      else if (bus.kind === 'spi') param = 'SPI mode 0 \u00b7 up to ' + mhz(bus.hz || 10000000);
+      else param = (bus.khz || 100) + ' kHz';
+      for (var j = 0; j < bus.routes.length; j++) routes.push(bus.routes[j].label);
+      var status = '';
+      if (!state.here) status = '<span class="muted">reference</span>';
+      else if ((state.devices || {})['/dev/' + bus.dev] === false) status = '<span class="badge err">no device</span>';
+      else status = '<span class="badge ok">present</span>';
+      html += '<tr><td>' + esc(bus.title) + (bus.note ? '<div class="muted" style="font-size:12px">' + esc(bus.note) + '</div>' : '') +
+              '</td><td class="mono">/dev/' + esc(bus.dev) + '</td><td>' + esc(param) + '</td><td>' + esc(routes.join(' \u00b7 or ')) +
+              '</td><td>' + status + '</td></tr>';
+    }
+    host.innerHTML = html || '<tr><td colspan="5" class="muted">No switchable interfaces are described for this board.</td></tr>';
+  }
+  function renderNotes() {
+    var notes = (board.notes || []).slice();
+    (state.reqs || []).forEach(function (r) {
+      notes.push('Firmware line "' + r.line + '" for ' + r.route + ': ' + (r.met ? 'in effect.' : 'not set in /boot/config.txt (add it and reboot).'));
+    });
+    $('pn-notes-list').innerHTML = notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('');
+  }
+
+  function renderActions(pl) {
+    $('pn-apply').disabled = !state.here || !pl.changed || pl.problems.length > 0;
+    var n = 0;
+    for (var i = 0; i < ROLES.length; i++) if (pl.assign[ROLES[i]] !== state.saved[ROLES[i]]) n++;
+    $('pn-dirty').textContent = !state.here ? 'reference view - nothing can be changed for another board'
+      : n ? n + ' change' + (n > 1 ? 's' : '') + ' not applied yet' : 'everything is applied';
+  }
+
+  function render() {
+    if (!board || !state) return;
+    pins = {};
+    for (var i = 0; i < (board.pins || []).length; i++) pins[board.pins[i].id] = board.pins[i];
+    var pl = plan();
+    $('pn-name').textContent = board.name;
+    $('pn-meta').textContent = (board.soc && board.soc !== '-' ? board.soc : '') +
+      (board.logic && board.logic !== '-' ? ' \u00b7 ' + board.logic + ' logic' : '') +
+      (board.mux ? ' \u00b7 pads switchable at run time' : ' \u00b7 pads fixed by the firmware') +
+      (state.here ? '' : ' \u00b7 not this box');
+    var selEl = $('pn-board'), opts = '';
+    for (i = 0; i < state.boards.length; i++)
+      opts += '<option value="' + esc(state.boards[i].id) + '"' + (state.boards[i].id === state.board ? ' selected' : '') + '>' +
+              esc(state.boards[i].name) + '</option>';
+    selEl.innerHTML = opts;
+    $('pn-banner').innerHTML = state.here ? '' :
+      '<div class="pn-banner">Reference view of <strong>' + esc(board.name) + '</strong> with its default assignment. ' +
+      'This box is a <strong>' + esc(boardName(state.current)) + '</strong>; switches are made on its own view.</div>';
+    renderHeaders(pl);
+    renderPick(pl);
+    renderPickNotes(pl);
+    if (board.drawing) bindHover();
+    renderDetail(pl);
+    renderBuses();
+    renderNotes();
+    renderActions(pl);
+  }
+  function boardName(id) {
+    for (var i = 0; i < state.boards.length; i++) if (state.boards[i].id === id) return state.boards[i].name;
+    return id;
+  }
+
+  function show(msg, cls) {
+    var m = $('pn-msg');
+    m.textContent = msg || '';
+    m.className = 'pn-msg' + (cls ? ' ' + cls : '');
+  }
+
+  function load(id, keepMsg) {
+    if (!keepMsg) show('Loading\u2026', '');
+    return get(BASE + '/pins/data' + (id ? '?board=' + encodeURIComponent(id) : '')).then(function (st) {
+      state = st;
+      sel = {};
+      for (var i = 0; i < ROLES.length; i++) sel[ROLES[i]] = st.saved[ROLES[i]] || 'none';
+      return get(BASE + '/pins/board/' + encodeURIComponent(st.board)).then(function (bd) {
+        board = bd;
+        render();
+        if (!keepMsg) show('', '');
+      });
+    }).catch(function (e) {
+      show('Could not load the pin map: ' + e.message, 'bad');
+      if (!state) {
+        $('pn-name').textContent = 'No pin map';
+        $('pn-pick').innerHTML = '';
+      }
+    });
+  }
+
+  function apply() {
+    var pl = plan();
+    if (pl.problems.length) { show(SHORT[pl.problems[0].role] + ': ' + pl.problems[0].text, 'bad'); return; }
+    var body = [];
+    for (var i = 0; i < ROLES.length; i++)
+      body.push(encodeURIComponent(ROLES[i]) + '=' + encodeURIComponent(pl.assign[ROLES[i]]));
+    var btn = $('pn-apply');
+    btn.disabled = true;
+    show('Applying\u2026', '');
+    fetch(BASE + '/pins/apply', {method: 'POST', cache: 'no-store',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: body.join('&')})
+      .then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
+          return j;
+        });
+      })
+      .then(function (st) {
+        // The answer is the new state; only the board file stays as it was.
+        var msg = st.message || 'Applied.';
+        state = st;
+        for (var k = 0; k < ROLES.length; k++) sel[ROLES[k]] = st.saved[ROLES[k]] || 'none';
+        render();
+        show(msg, /warning|not|could|failed/i.test(msg) ? '' : 'ok');
+      })
+      .catch(function (e) {
+        btn.disabled = false;
+        show('Not applied: ' + e.message, 'bad');
+      });
+  }
+
+  // The board is drawn to the width of the page: draw it again when that changes.
+  var resizeTimer = null;
+  window.onresize = function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { if (board && board.drawing) render(); }, 150);
+  };
+  $('pn-board').onchange = function () {
+    focusPin = null;
+    focusRole = null;
+    load(this.value);
+  };
+  load(null);
+})();
+</script>

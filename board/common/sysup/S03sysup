@@ -1,0 +1,34 @@
+#!/bin/sh
+# S03sysup — boot-time install of a scheduled system update.
+#
+# A verified archive staged by rnsbox-sysup (Settings -> System update, or
+# "rnsbox-sysup install FILE") is installed here, before the services start,
+# and the box reboots into the new system. Early on purpose: the fewer things
+# run while their files change, the better.
+#
+# A power cut during the install leaves the schedule note in place, so the
+# next boot installs again from the start; every file is replaced whole, so
+# the box always boots far enough to get here.
+
+start() {
+	[ -x /usr/sbin/rnsbox-sysup ] || return 0
+	[ -e /var/lib/rnsbox-sysup/pending.json ] || return 0
+	printf "S03sysup: installing the scheduled system update: "
+	if /usr/sbin/rnsbox-sysup boot >>/var/log/sysup-boot.log 2>&1; then
+		echo "done, rebooting"
+		sync
+		# Graceful reboot; init runs rcK (unmount, ro remount) while this
+		# script keeps rcS from starting anything else.
+		reboot
+		sleep 120
+	else
+		echo "failed, see /var/log/sysup-boot.log (booting as is)"
+	fi
+}
+stop() { : ; }
+
+case "$1" in
+	start) start ;;
+	stop)  stop ;;
+	*)     echo "usage: $0 {start|stop}"; exit 1 ;;
+esac

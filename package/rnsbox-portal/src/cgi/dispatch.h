@@ -14,5 +14,12 @@ namespace dispatch {
 // Fill `res` for `req`. The caller sends it (CGI: stdout; Windows: socket).
 void handle(const http::Request& req, http::Response& res);
 
+// A route of the front end itself. `handle` offers the request to it once it
+// passed the policy gates (Host allowlist, same-origin check) and before its
+// own table; it answers and returns true, or returns false. The Windows board
+// simulator puts its reboot and reset here; the CGI front end has none.
+using Extra = bool (*)(const http::Request& req, http::Response& res);
+extern Extra extra;
+
 }  // namespace dispatch
 #endif

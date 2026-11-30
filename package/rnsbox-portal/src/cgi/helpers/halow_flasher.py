@@ -5,6 +5,12 @@ Port of RNode_Halow_OTA_Flasher's raw-Ethernet path without scapy: the HGIC
 protocol is plain Ethernet frames (ethertype 0x4847), so a pair of AF_PACKET
 sockets is enough. Runs as root from the portal's "HaLow flasher" tab.
 
+Two update paths, picked by what the device answers to the scan:
+  factory (HGIC)    raw-Ethernet image write, reboot, LittleFS, TFTP for www
+  already RNode     the modem's own HTTP OTA (`rnsbox-portal halow-ota`),
+                    which uploads www and firmware and lets the modem verify
+                    the image CRC before it reboots
+
   halow_flasher.py scan
   halow_flasher.py ip     <iface> <mac>
   halow_flasher.py reboot <iface> <mac>
@@ -22,6 +28,7 @@ import re
 import queue
 import socket
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -385,6 +392,76 @@ def enrich_devices(raw):
     return out
 
 
+def route_to(ip):
+    """True when this box can send to `ip` (a UDP connect sends nothing)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect((ip, 9))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+OTA_WORKER = "/usr/sbin/rnsbox-portal"
+OTA_STATE = "/run/rnsbox-halow-ota.json"
+
+
+def http_ota(path, ip):
+    """Update an already-RNode modem over its own HTTP OTA (www + firmware).
+
+    The raw HGIC write is the factory path; a modem that runs the RNode
+    firmware did not answer it at offset 0 (2026-11-30, three attempts), and
+    its own OTA verifies the image CRC on the flash before it reboots. The
+    portal's worker does the transfer; this relays its state to the page.
+    """
+    if not os.path.isfile(OTA_WORKER):
+        raise RuntimeError("the HTTP updater (%s) is missing from this image" % OTA_WORKER)
+    try:
+        os.unlink(OTA_STATE)
+    except OSError:
+        pass
+    env = dict(os.environ)
+    env.setdefault("HOME", "/root")
+    proc = subprocess.Popen([OTA_WORKER, "halow-ota", path, ip],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            stdin=subprocess.DEVNULL, env=env)
+    seen, last, start = 0, None, time.time()
+    try:
+        while True:
+            time.sleep(0.5)
+            try:
+                with open(OTA_STATE) as f:
+                    st = json.load(f)
+            except Exception:
+                st = {}
+            lines = st.get("log") or []
+            for line in lines[seen:]:
+                log(re.sub(r"^\d\d:\d\d:\d\d\s*", "", line))
+            seen = max(seen, len(lines))
+            if st:
+                last = st
+                status("running", st.get("stage", "http"), st.get("done", 0),
+                       st.get("total", 0))
+            if proc.poll() is not None:
+                break
+            if time.time() - start > 600:
+                proc.kill()
+                raise RuntimeError("the HTTP update did not finish in 10 minutes")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    last = last or {}
+    if proc.returncode != 0 or last.get("state") != "done":
+        raise RuntimeError(last.get("error") or
+                           ("the modem rejected the HTTP update (exit %d)" % proc.returncode))
+    ver = last.get("version", "")
+    log("flash done: the modem runs %s" % (ver or "the new firmware"))
+    status("done", "finished", last.get("total", 0), last.get("total", 0))
+    return 0
+
+
 def read_slip():
     cfg = {"enabled": "no", "peer_ip": "192.168.7.2"}
     try:
@@ -547,7 +624,9 @@ def flash_raw(iface, mac, fw, progress=None):
                     if ack["status"] != 0:
                         raise RuntimeError("device rejected chunk at %d (status %d)" %
                                            (off, ack["status"]))
-                    acked = True
+                        acked = True
+                        break
+                if acked:
                     break
                 if attempt < 4:
                     log("no ACK at offset %d, retrying (%d/5)" % (off, attempt + 1))
@@ -763,6 +842,28 @@ def cmd_flash(iface, mac, path, version_hint=""):
             if current_ver:
                 log("running firmware %s at %s" % (current_ver, ip))
         current_major = _version_major(current_ver)
+
+        # A modem that already runs the RNode firmware is updated the way its
+        # own web UI does: over HTTP, with the modem verifying the image. The
+        # raw HGIC write stays for factory (HGIC) devices.
+        if kind == "rnode-halow":
+            if not (ip and route_to(ip)):
+                where = ip or "an address this box cannot learn"
+                raise RuntimeError(
+                    "the modem runs RNode firmware but this box cannot reach it at %s: "
+                    "the WiFi client link has no IP address. Connect the box to the "
+                    "modem's network, then flash again" % where)
+            log("updating over HTTP (the modem's own OTA path)")
+            return http_ota(path, ip)
+
+        # The web interface files go to the modem over TFTP, after the image:
+        # a box without a route to it would write the image and then fail
+        # with an empty web interface on the modem. Refuse before writing.
+        if files and not (ip and route_to(ip)):
+            where = ip or "an address this box cannot learn"
+            raise RuntimeError(
+                "this box cannot reach the modem at %s: the link has no IP address, "
+                "so its web interface files could not be uploaded" % where)
 
         tgt = _target_version(path, fw, version_hint)
         target_major = tgt[0] if tgt else None

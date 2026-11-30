@@ -2,6 +2,7 @@
 // Time/clock, NTP, admin password, hostname. Ported from the old Flask settings*
 // routes (app.py) — matches their field names, validation order, and flash text.
 #include "routes.h"
+#include "pinout.h"
 #include "render.h"
 #include "web.h"
 #include "session.h"
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>    // ::strerror (an unreadable RTC)
 #include <ctime>
+#include <map>
 #include <string>
 #include <vector>
 #include <fcntl.h>
@@ -46,35 +48,6 @@ static std::string clock_source_html(const std::string& src) {
 // Network time (ordinary NTP or rns-time over the mesh) outranks the browser.
 static bool clock_net_synced(const std::string& src) {
     return src == "ntp" || src == "rns";
-}
-
-// A pidfile with a live pid (used by the rns-time status line). /proc keeps
-// this free of POSIX kill() so the Windows portal build shares the file.
-static bool pidfile_running(const char* path) {
-    std::string s = util::trim(util::read_file(path, 64));
-    if (s.empty()) return false;
-    char* end = nullptr;
-    long pid = strtol(s.c_str(), &end, 10);
-    if (!end || *end != '\0' || pid <= 0) return false;
-    return ::access(("/proc/" + std::to_string(pid)).c_str(), F_OK) == 0;
-}
-
-static std::string rnstime_status_html(const store::RnsTimeConfig& c) {
-    if (!c.enabled) return "<span class=\"badge warn\">disabled</span>";
-    std::string s = pidfile_running("/var/run/rnstime.pid")
-        ? "<span class=\"badge ok\">client running</span>"
-        : "<span class=\"badge err\">client stopped</span>";
-    if (c.serve) {
-        s += pidfile_running("/var/run/rnstime-server.pid")
-            ? " <span class=\"badge ok\">server running</span>"
-            : " <span class=\"badge err\">server stopped</span>";
-        std::string dest = util::trim(util::read_file("/run/rnstime.destination", 64));
-        if (!dest.empty())
-            s += " <span class=\"muted\">destination " + E(dest) + "</span>";
-    } else {
-        s += " <span class=\"muted\">serving off</span>";
-    }
-    return s;
 }
 
 static std::string rtc_html(const sysinfo::Rtc& rtc) {
@@ -216,11 +189,15 @@ static std::string usb_section_html(const UsbState& s) {
 }
 
 // ---- UART card ----
-// The controllers are enabled in the DTS; the pin names below come from the
-// vendor header tables. The function is the operator's assignment: SLIP picks
-// up the UART marked SLIP, RNode is configured in its own card, and the kernel
-// console is fixed by the boot command line.
+// The controllers are enabled in the DTS; the ports and their pins come from
+// the board's pin map (pinout.h): a UART is offered when a route of it is in
+// the saved assignment, i.e. when its pads are muxed to it. The function is
+// the operator's assignment: SLIP picks up the UART marked SLIP, RNode is
+// configured in its own card, and the kernel console is fixed by the boot
+// command line.
 struct UartRow { std::string key, dev, pins; };
+
+static std::string kernel_console();
 
 static std::string board_model() {
     std::string s = util::read_file("/proc/device-tree/model", 512);
@@ -229,59 +206,83 @@ static std::string board_model() {
     return util::trim(s);
 }
 
-static std::vector<UartRow> uart_rows() {
-    const std::string m = board_model();
+// UARTs of the mapped board: every one on a board with fixed pads, and on a
+// mux board the ones the saved assignment routes to the header. `idle` counts
+// the mux-board ports that are reachable but currently unassigned.
+static std::vector<UartRow> mapped_uart_rows(int& idle) {
     std::vector<UartRow> v;
-    if (m.find("Duo Module 01") != std::string::npos ||
-        m.find("Duo S") != std::string::npos) {
-        v = {
-            {"uart0", "ttyS0", "XGPIOA16 TX / XGPIOA17 RX"},
-            {"uart1", "ttyS1", "XGPIOA28 TX / XGPIOA29 RX"},
-            {"uart2", "ttyS2", "XGPIOB11 TX / XGPIOB12 RX"},
-            {"uart3", "ttyS3", "XGPIOB1 TX / XGPIOB2 RX"},
-            {"uart4", "ttyS4", "not pinned out on this header"},
-        };
-    } else if (m.find("256M") != std::string::npos) {
-        v = {
-            {"uart0", "ttyS0", "XGPIOA16 TX / XGPIOA17 RX"},
-            {"uart1", "ttyS1", "XGPIOA28 TX / XGPIOA29 RX"},
-            {"uart2", "ttyS2", "PWR_GPIO19 TX / PWR_GPIO20 RX"},
-            {"uart3", "ttyS3", "PWR_GPIO19 TX / PWR_GPIO20 RX (shared)"},
-            {"uart4", "ttyS4", "not pinned out on this header"},
-        };
-    } else if (m.find("Milk-V Duo") != std::string::npos) {
-        v = {
-            {"uart0", "ttyS0", "XGPIOA16 TX / XGPIOA17 RX"},
-            {"uart1", "ttyS1", "XGPIOA28 TX / XGPIOA29 RX"},
-            {"uart2", "ttyS2", "PWR_GPIO19 TX / PWR_GPIO20 RX"},
-            {"uart3", "ttyS3", "PWR_GPIO19 TX / PWR_GPIO20 RX (shared)"},
-            {"uart4", "ttyS4", "PWR_GPIO26 TX / PWR_GPIO25 RX"},
-        };
-    } else if (m.find("Raspberry Pi") != std::string::npos) {
-        // The 40-pin header has exactly one UART, but which controller sits
-        // on it depends on the model and the overlays: Zero 2 W runs
-        // miniuart-bt, so the PL011 (ttyAMA0) is on GPIO14/15; Pi 3/4
-        // default to the mini-UART (ttyS0) there; Pi 5 uses ttyAMA0 and
-        // keeps its debug UART (ttyAMA10) off the header. /dev/serial0 is
-        // the firmware alias that follows the header — use it, not a
-        // controller node, or the same card stops working on another model.
-        v = {{"serial0", "serial0", "GPIO14 TX / GPIO15 RX (40-pin header)"}};
-        if (::access("/dev/ttyAMA10", F_OK) == 0)
-            v.push_back({"ttyAMA10", "ttyAMA10",
-                         "debug UART (Pi 5 console; not on the header)"});
-    } else if (m.find("Orange Pi R1") != std::string::npos) {
-        v = {{"uart0", "ttyS0", "UART0 header pins (PA4 TX / PA5 RX)"}};
-    } else {
-        for (int i = 0; i < 4; ++i) {
-            std::string d = "ttyS" + std::to_string(i);
-            if (::access(("/dev/" + d).c_str(), F_OK) == 0)
-                v.push_back({"uart" + std::to_string(i), d, "pins unknown on this board"});
+    idle = 0;
+    const std::string id = pinout::detect();
+    pinout::Board b;
+    if (id.empty() || !pinout::load(id, b)) return v;
+    const std::map<std::string, std::string> assign = pinout::saved(b);
+    const std::map<std::string, long> none;
+    const pinout::Plan p = pinout::plan(b, assign, none, none, true);
+    for (const auto& bus : b.buses) {
+        if (bus.kind != "uart") continue;
+        std::string chosen = p.active.count(bus.key) ? assign.at(p.active.at(bus.key)) : std::string();
+        std::string pins;
+        for (const auto& r : bus.routes) {
+            if (!pins.empty()) pins += " or ";
+            if (r.id == chosen) { pins = r.label; break; }
+            pins += r.label;
         }
-        if (::access("/dev/ttyAMA0", F_OK) == 0)
-            v.push_back({"uart0", "ttyAMA0", "pins unknown on this board"});
+        if (!chosen.empty()) {
+            v.push_back({bus.key, bus.dev, pins});
+        } else if (!b.mux) {
+            v.push_back({bus.key, bus.dev, pins});
+        } else if (!pins.empty()) {
+            ++idle;
+        }
     }
     return v;
 }
+
+static int idle_uarts() {
+    int idle = 0;
+    mapped_uart_rows(idle);
+    return idle;
+}
+
+static std::vector<UartRow> uart_rows() {
+    std::string cons = kernel_console();
+    std::vector<UartRow> v;
+    int idle = 0;
+    v = mapped_uart_rows(idle);
+    if (!v.empty() || idle > 0) {
+        // The console is not a routable port; list it when the map does not.
+        bool listed = false;
+        for (const auto& r : v) if (r.dev == cons) listed = true;
+        size_t digit = cons.find_first_of("0123456789");
+        if (!cons.empty() && !listed && digit != std::string::npos)
+            v.insert(v.begin(), {"uart" + cons.substr(digit), cons, "Console (fixed by the boot command line)"});
+    } else {
+        // No pin map for this board: offer what the kernel registered.
+        const std::string m = board_model();
+        if (m.find("Raspberry Pi") != std::string::npos && ::access("/dev/serial0", F_OK) == 0) {
+            // The 40-pin header has exactly one UART; /dev/serial0 is the
+            // firmware alias that follows it on every model, so one row works
+            // on all of them.
+            v = {{"serial0", "serial0", "GPIO14 TX / GPIO15 RX (40-pin header)"}};
+        } else {
+            for (int i = 0; i < 4; ++i) {
+                std::string d = "ttyS" + std::to_string(i);
+                if (::access(("/dev/" + d).c_str(), F_OK) == 0)
+                    v.push_back({"uart" + std::to_string(i), d, "pins unknown on this board"});
+            }
+            if (::access("/dev/ttyAMA0", F_OK) == 0)
+                v.push_back({"uart0", "ttyAMA0", "pins unknown on this board"});
+        }
+        if (::access("/dev/ttyAMA10", F_OK) == 0)
+            v.push_back({"ttyAMA10", "ttyAMA10", "debug UART (Pi 5 console; not on the header)"});
+        return v;
+    }
+    if (::access("/dev/ttyAMA10", F_OK) == 0)
+        v.push_back({"ttyAMA10", "ttyAMA10", "debug UART (Pi 5 console; not on the header)"});
+    return v;
+}
+
+std::string console_tty() { return kernel_console(); }
 
 static std::string kernel_console() {
     const std::string cmd = util::read_file("/proc/cmdline", 4096);
@@ -371,7 +372,16 @@ static std::string uart_section_html() {
     }
     s += "    </tbody>\n  </table>\n";
     s += "  <div class=\"form-actions\"><span class=\"muted\">SLIP uses the UART marked SLIP when enabled on the Reticulum tab; "
-         "RNode is configured in its own card.</span>"
+         "RNode is configured in its own card.";
+    int idle = idle_uarts();
+    if (!pinout::list().empty()) {    // an image with pin maps has the Pins tab
+        if (idle > 0)
+            s += " <a href=\"" + base + "/pins\">Pins</a>: " + std::to_string(idle) +
+                 " more can be routed to the header.";
+        else
+            s += " Pins are assigned on the <a href=\"" + base + "/pins\">Pins</a> tab.";
+    }
+    s += "</span>"
          "<button type=\"submit\" class=\"btn-primary\">Save UARTs</button></div>\n";
     s += "  </form>\n</section>\n";
     return s;
@@ -437,9 +447,8 @@ void settings_page(const Request& req, Response& res) {
     std::string ntp_joined;
     for (size_t i = 0; i < ntp.size(); ++i) { if (i) ntp_joined += "\n"; ntp_joined += ntp[i]; }
 
-    store::RnsTimeConfig rt = store::read_rnstime();
-    std::string rt_servers = rt.servers;
-    for (char& c : rt_servers) if (c == ',') c = '\n';
+    // rns-time (NTP over Reticulum) is hidden from the page for now: too
+    // raw and unstable; the POST routes and S88rnstime stay for later.
 
     time_t now = ::time(nullptr);
     char ts[40]; struct tm tmv; gmtime_r(&now, &tmv);
@@ -471,18 +480,13 @@ void settings_page(const Request& req, Response& res) {
             " has synced the clock, and it takes precedence.</span>"
           : "");
     h = R(std::move(h), "__NTP_SERVERS__", E(ntp_joined));
-    h = R(std::move(h), "__RNSTIME_ENABLED_ATTR__", rt.enabled ? " checked" : "");
-    h = R(std::move(h), "__RNSTIME_SERVE_ATTR__", rt.serve ? " checked" : "");
-    h = R(std::move(h), "__RNSTIME_SERVERS__", E(rt_servers));
-    h = R(std::move(h), "__RNSTIME_UPSTREAM__", E(rt.upstream));
-    h = R(std::move(h), "__RNSTIME_INTERVAL__", std::to_string(rt.interval));
-    h = R(std::move(h), "__RNSTIME_THRESHOLD__", E(rt.step_threshold));
-    h = R(std::move(h), "__RNSTIME_STATUS__", rnstime_status_html(rt));
     h = R(std::move(h), "__HOSTNAME__", E(host));
     h = R(std::move(h), "__WAN__", E(wan));
     // USB role card (empty unless the board is OTG-capable — see usb_state()).
     h = R(std::move(h), "__USB_SECTION__", usb_section_html(usb_state()));
     h = R(std::move(h), "__UART_SECTION__", uart_section_html());
+    // System update: hidden on an image built without the installer.
+    h = R(std::move(h), "__SYSUP_CARD_HIDDEN__", sysup_available() ? "" : " hidden");
 
     // SSH card. The checkbox reflects reality: sshd may be running from an
     // unconditional init even when the gate file was missing.

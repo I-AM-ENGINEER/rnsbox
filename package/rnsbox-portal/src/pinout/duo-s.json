@@ -1,0 +1,926 @@
+{
+ "id": "duo-s",
+ "name": "Milk-V Duo S",
+ "soc": "Sophgo SG2000",
+ "logic": "3.3 V",
+ "match": [
+  "milk-v duo s"
+ ],
+ "images": [
+  "sg2000-duo-s-rv64",
+  "sg2000-duo-s-arm64"
+ ],
+ "headers": [
+  {
+   "id": "J3",
+   "title": "J3 header",
+   "layout": "dual",
+   "count": 26
+  },
+  {
+   "id": "J4",
+   "title": "J4 (1.8 V)",
+   "layout": "dual",
+   "count": 26,
+   "first": 27
+  }
+ ],
+ "mux": "0x03001000",
+ "pins": [
+  {
+   "id": "J31",
+   "h": "J3",
+   "n": 1,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J32",
+   "h": "J3",
+   "n": 2,
+   "name": "VSYS 5V",
+   "note": "The board's 5 V system rail, behind the power input: everything on the board runs from it. Feeding 5 V here powers the board; it can also supply a small load when the board is powered another way.",
+   "pwr": "5v"
+  },
+  {
+   "id": "J33",
+   "h": "J3",
+   "n": 3,
+   "name": "B20",
+   "pad": "VIVO_D1",
+   "off": 336,
+   "fns": {
+    "GPIOB20": 3,
+    "I2C3_SDA": 5,
+    "PWM3": 6,
+    "I2C4_SCL": 7
+   }
+  },
+  {
+   "id": "J34",
+   "h": "J3",
+   "n": 4,
+   "name": "VSYS 5V",
+   "note": "The board's 5 V system rail, behind the power input: everything on the board runs from it. Feeding 5 V here powers the board; it can also supply a small load when the board is powered another way.",
+   "pwr": "5v"
+  },
+  {
+   "id": "J35",
+   "h": "J3",
+   "n": 5,
+   "name": "B21",
+   "pad": "VIVO_D0",
+   "off": 340,
+   "fns": {
+    "GPIOB21": 3,
+    "I2C3_SCL": 5,
+    "I2C4_SDA": 7
+   }
+  },
+  {
+   "id": "J36",
+   "h": "J3",
+   "n": 6,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J37",
+   "h": "J3",
+   "n": 7,
+   "name": "B18",
+   "pad": "VIVO_D3",
+   "off": 344,
+   "fns": {
+    "GPIOB18": 3,
+    "I2C1_SCL": 5
+   }
+  },
+  {
+   "id": "J38",
+   "h": "J3",
+   "n": 8,
+   "name": "A16",
+   "pad": "UART0_TX",
+   "off": 64,
+   "fns": {
+    "UART0_TX": 0,
+    "PWM4": 2,
+    "GPIOA16": 3,
+    "UART1_TX": 4
+   },
+   "boot": 0,
+   "use": "Console TX (UART0)"
+  },
+  {
+   "id": "J39",
+   "h": "J3",
+   "n": 9,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J310",
+   "h": "J3",
+   "n": 10,
+   "name": "A17",
+   "pad": "UART0_RX",
+   "off": 68,
+   "fns": {
+    "UART0_RX": 0,
+    "PWM5": 2,
+    "GPIOA17": 3,
+    "UART1_RX": 4
+   },
+   "boot": 0,
+   "use": "Console RX (UART0)"
+  },
+  {
+   "id": "J311",
+   "h": "J3",
+   "n": 11,
+   "name": "B11",
+   "pad": "VIVO_D10",
+   "off": 308,
+   "fns": {
+    "PWM1": 0,
+    "GPIOB11": 3,
+    "I2C1_SDA": 6,
+    "UART2_TX": 7
+   }
+  },
+  {
+   "id": "J312",
+   "h": "J3",
+   "n": 12,
+   "name": "B19",
+   "pad": "VIVO_D2",
+   "off": 348,
+   "fns": {
+    "GPIOB19": 3,
+    "UART2_TX": 7,
+    "PWM2": 6
+   }
+  },
+  {
+   "id": "J313",
+   "h": "J3",
+   "n": 13,
+   "name": "B12",
+   "pad": "VIVO_D9",
+   "off": 312,
+   "fns": {
+    "PWM2": 0,
+    "GPIOB12": 3,
+    "I2C1_SCL": 6,
+    "UART2_RX": 7
+   }
+  },
+  {
+   "id": "J314",
+   "h": "J3",
+   "n": 14,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J315",
+   "h": "J3",
+   "n": 15,
+   "name": "B22",
+   "pad": "IIC2_SCL",
+   "off": 184,
+   "fns": {
+    "I2C2_SCL": 0,
+    "PWM14": 1,
+    "PWR_GPIO12": 3,
+    "UART2_RX": 4
+   }
+  },
+  {
+   "id": "J316",
+   "h": "J3",
+   "n": 16,
+   "name": "A20",
+   "pad": "JTAG_CPU_TRST",
+   "off": 108,
+   "fns": {
+    "JTAG_TRST": 0,
+    "GPIOA20": 3
+   }
+  },
+  {
+   "id": "J317",
+   "h": "J3",
+   "n": 17,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J318",
+   "h": "J3",
+   "n": 18,
+   "name": "A19",
+   "pad": "JTAG_CPU_TMS",
+   "off": 100,
+   "fns": {
+    "JTAG": 0,
+    "PWM7": 2,
+    "GPIOA19": 3,
+    "UART1_RTS": 4,
+    "UART1_TX": 6
+   },
+   "boot": 0
+  },
+  {
+   "id": "J319",
+   "h": "J3",
+   "n": 19,
+   "name": "B13",
+   "pad": "VIVO_D8",
+   "off": 316,
+   "fns": {
+    "PWM3": 0,
+    "GPIOB13": 3,
+    "SPI3_MOSI": 5,
+    "I2C2_SCL": 6
+   }
+  },
+  {
+   "id": "J320",
+   "h": "J3",
+   "n": 20,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J321",
+   "h": "J3",
+   "n": 21,
+   "name": "B14",
+   "pad": "VIVO_D7",
+   "off": 320,
+   "fns": {
+    "GPIOB14": 3,
+    "SPI3_MISO": 5,
+    "I2C2_SDA": 6
+   }
+  },
+  {
+   "id": "J322",
+   "h": "J3",
+   "n": 22,
+   "name": "A18",
+   "pad": "JTAG_CPU_TCK",
+   "off": 104,
+   "fns": {
+    "JTAG": 0,
+    "PWM6": 2,
+    "GPIOA18": 3,
+    "UART1_CTS": 4,
+    "UART1_RX": 6
+   },
+   "boot": 0
+  },
+  {
+   "id": "J323",
+   "h": "J3",
+   "n": 23,
+   "name": "B15",
+   "pad": "VIVO_D6",
+   "off": 324,
+   "fns": {
+    "GPIOB15": 3,
+    "SPI3_SCK": 5,
+    "UART2_TX": 6
+   }
+  },
+  {
+   "id": "J324",
+   "h": "J3",
+   "n": 24,
+   "name": "B16",
+   "pad": "VIVO_D5",
+   "off": 328,
+   "fns": {
+    "GPIOB16": 3,
+    "SPI3_CS": 5,
+    "UART2_RX": 6
+   }
+  },
+  {
+   "id": "J325",
+   "h": "J3",
+   "n": 25,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J326",
+   "h": "J3",
+   "n": 26,
+   "name": "A28",
+   "pad": "IIC0_SCL",
+   "off": 112,
+   "fns": {
+    "I2C0_SCL": 0,
+    "UART1_TX": 1,
+    "UART2_TX": 2,
+    "GPIOA28": 3
+   },
+   "boot": 0
+  },
+  {
+   "id": "J427",
+   "h": "J4",
+   "n": 27,
+   "name": "C13"
+  },
+  {
+   "id": "J428",
+   "h": "J4",
+   "n": 28,
+   "name": "C15"
+  },
+  {
+   "id": "J429",
+   "h": "J4",
+   "n": 29,
+   "name": "C12"
+  },
+  {
+   "id": "J430",
+   "h": "J4",
+   "n": 30,
+   "name": "C14"
+  },
+  {
+   "id": "J431",
+   "h": "J4",
+   "n": 31,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J432",
+   "h": "J4",
+   "n": 32,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J433",
+   "h": "J4",
+   "n": 33,
+   "name": "C17"
+  },
+  {
+   "id": "J434",
+   "h": "J4",
+   "n": 34,
+   "name": "C21"
+  },
+  {
+   "id": "J435",
+   "h": "J4",
+   "n": 35,
+   "name": "C16"
+  },
+  {
+   "id": "J436",
+   "h": "J4",
+   "n": 36,
+   "name": "C20"
+  },
+  {
+   "id": "J437",
+   "h": "J4",
+   "n": 37,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J438",
+   "h": "J4",
+   "n": 38,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J439",
+   "h": "J4",
+   "n": 39,
+   "name": "C19"
+  },
+  {
+   "id": "J440",
+   "h": "J4",
+   "n": 40,
+   "name": "PWR_GPIO0",
+   "other": "UART2_TX / PWM8"
+  },
+  {
+   "id": "J441",
+   "h": "J4",
+   "n": 41,
+   "name": "C18"
+  },
+  {
+   "id": "J442",
+   "h": "J4",
+   "n": 42,
+   "name": "PWR_GPIO1",
+   "other": "I2C2_SCL / UART2_RX"
+  },
+  {
+   "id": "J443",
+   "h": "J4",
+   "n": 43,
+   "name": "3V3",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J444",
+   "h": "J4",
+   "n": 44,
+   "name": "PWR_GPIO2",
+   "other": "I2C2_SDA / PWM10"
+  },
+  {
+   "id": "J445",
+   "h": "J4",
+   "n": 45,
+   "name": "AUDIO_IN_L"
+  },
+  {
+   "id": "J446",
+   "h": "J4",
+   "n": 46,
+   "name": "B3",
+   "pad": "ADC1",
+   "off": 248,
+   "fns": {
+    "ADC1": 0,
+    "GPIOB3": 3
+   }
+  },
+  {
+   "id": "J447",
+   "h": "J4",
+   "n": 47,
+   "name": "AUDIO_IN_R"
+  },
+  {
+   "id": "J448",
+   "h": "J4",
+   "n": 48,
+   "name": "B2",
+   "pad": "ADC2",
+   "off": 244,
+   "fns": {
+    "ADC2": 0,
+    "I2C4_SDA": 2,
+    "GPIOB2": 3,
+    "PWM13": 4,
+    "UART3_RX": 7
+   }
+  },
+  {
+   "id": "J449",
+   "h": "J4",
+   "n": 49,
+   "name": "AUDIO_OUT_L"
+  },
+  {
+   "id": "J450",
+   "h": "J4",
+   "n": 50,
+   "name": "B1",
+   "pad": "ADC3",
+   "off": 240,
+   "fns": {
+    "ADC3": 0,
+    "I2C4_SCL": 2,
+    "GPIOB1": 3,
+    "PWM12": 4,
+    "UART3_TX": 7
+   }
+  },
+  {
+   "id": "J451",
+   "h": "J4",
+   "n": 51,
+   "name": "AUDIO_OUT_R"
+  },
+  {
+   "id": "J452",
+   "h": "J4",
+   "n": 52,
+   "name": "VSYS 5V",
+   "note": "The board's 5 V system rail, behind the power input: everything on the board runs from it. Feeding 5 V here powers the board; it can also supply a small load when the board is powered another way.",
+   "pwr": "5v"
+  }
+ ],
+ "buses": {
+  "uart1": {
+   "kind": "uart",
+   "dev": "ttyS1",
+   "title": "UART1",
+   "routes": [
+    {
+     "id": "uart1.0",
+     "label": "A19 TX / A18 RX",
+     "sig": {
+      "TX": "J318",
+      "RX": "J322"
+     },
+     "mux": {
+      "J318": 6,
+      "J322": 6
+     }
+    }
+   ],
+   "baud": 2000000,
+   "note": "UART1 RX (A29) is not on the header; pin 26 carries UART1 TX only."
+  },
+  "uart2": {
+   "kind": "uart",
+   "dev": "ttyS2",
+   "title": "UART2",
+   "routes": [
+    {
+     "id": "uart2.0",
+     "label": "B11 TX / B12 RX",
+     "sig": {
+      "TX": "J311",
+      "RX": "J313"
+     },
+     "mux": {
+      "J311": 7,
+      "J313": 7
+     }
+    },
+    {
+     "id": "uart2.1",
+     "label": "B15 TX / B16 RX",
+     "sig": {
+      "TX": "J323",
+      "RX": "J324"
+     },
+     "mux": {
+      "J323": 6,
+      "J324": 6
+     }
+    },
+    {
+     "id": "uart2.2",
+     "label": "B19 TX / B22 RX",
+     "sig": {
+      "TX": "J312",
+      "RX": "J315"
+     },
+     "mux": {
+      "J312": 7,
+      "J315": 4
+     }
+    }
+   ],
+   "baud": 2000000
+  },
+  "uart3": {
+   "kind": "uart",
+   "dev": "ttyS3",
+   "title": "UART3",
+   "routes": [
+    {
+     "id": "uart3.0",
+     "label": "B1 TX / B2 RX (J4, 1.8 V)",
+     "sig": {
+      "TX": "J450",
+      "RX": "J448"
+     },
+     "mux": {
+      "J450": 7,
+      "J448": 7
+     }
+    }
+   ],
+   "baud": 115200
+  },
+  "i2c1": {
+   "kind": "i2c",
+   "dev": "i2c-1",
+   "title": "I2C1",
+   "routes": [
+    {
+     "id": "i2c1.0",
+     "label": "B12 SCL / B11 SDA",
+     "sig": {
+      "SCL": "J313",
+      "SDA": "J311"
+     },
+     "mux": {
+      "J313": 6,
+      "J311": 6
+     }
+    },
+    {
+     "id": "i2c1.1",
+     "label": "B18 SCL / B11 SDA",
+     "sig": {
+      "SCL": "J37",
+      "SDA": "J311"
+     },
+     "mux": {
+      "J37": 5,
+      "J311": 6
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c2": {
+   "kind": "i2c",
+   "dev": "i2c-2",
+   "title": "I2C2",
+   "routes": [
+    {
+     "id": "i2c2.0",
+     "label": "B13 SCL / B14 SDA",
+     "sig": {
+      "SCL": "J319",
+      "SDA": "J321"
+     },
+     "mux": {
+      "J319": 6,
+      "J321": 6
+     }
+    }
+   ],
+   "khz": 100,
+   "note": "The camera connector (J2) uses the same controller."
+  },
+  "i2c3": {
+   "kind": "i2c",
+   "dev": "i2c-3",
+   "title": "I2C3",
+   "routes": [
+    {
+     "id": "i2c3.0",
+     "label": "B21 SCL / B20 SDA",
+     "sig": {
+      "SCL": "J35",
+      "SDA": "J33"
+     },
+     "mux": {
+      "J35": 5,
+      "J33": 5
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c4": {
+   "kind": "i2c",
+   "dev": "i2c-4",
+   "title": "I2C4",
+   "routes": [
+    {
+     "id": "i2c4.0",
+     "label": "B20 SCL / B21 SDA",
+     "sig": {
+      "SCL": "J33",
+      "SDA": "J35"
+     },
+     "mux": {
+      "J33": 7,
+      "J35": 7
+     }
+    },
+    {
+     "id": "i2c4.1",
+     "label": "B1 SCL / B2 SDA (J4, 1.8 V)",
+     "sig": {
+      "SCL": "J450",
+      "SDA": "J448"
+     },
+     "mux": {
+      "J450": 2,
+      "J448": 2
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "spi3": {
+   "kind": "spi",
+   "dev": "spidev3.0",
+   "title": "SPI3",
+   "routes": [
+    {
+     "id": "spi3.0",
+     "label": "B15 SCK / B13 MOSI / B14 MISO / B16 CS",
+     "sig": {
+      "SCK": "J323",
+      "MOSI": "J319",
+      "MISO": "J321",
+      "CS": "J324"
+     },
+     "mux": {
+      "J323": 5,
+      "J319": 5,
+      "J321": 5,
+      "J324": 5
+     }
+    }
+   ],
+   "hz": 10000000
+  }
+ },
+ "claims": [
+  {
+   "id": "console",
+   "label": "Console UART0",
+   "pins": [
+    "J38",
+    "J310"
+   ],
+   "fixed": true
+  }
+ ],
+ "defaults": {
+  "halow": "uart1.0",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "UART1's RX line (A29) does not reach the header: pin 26 is UART1 TX only, so UART1 on the J3 header lives on the JTAG pads A19/A18 (pins 18/22).",
+  "J4 is a 1.8 V connector: level-shift before connecting 3.3 V devices.",
+  "SPI3 is the generic SPI master on pins 19/21/23/24 (no on-board device shares them)."
+ ],
+ "led": {
+  "title": "Blue LED",
+  "label": "LED",
+  "default": "heartbeat",
+  "mux": {
+   "addr": "0x03001074",
+   "val": 3
+  },
+  "gpio": {
+   "data_addr": "0x03020000",
+   "oe_addr": "0x03020004",
+   "bit": 29,
+   "oe_output_value": 1
+  }
+ },
+ "drawing": {
+  "crop": false,
+  "w": 431.8,
+  "h": 431.8,
+  "r": 20,
+  "mask": "#326b51",
+  "size": "43.18 x 43.18 mm",
+  "parts": [
+   {
+    "t": "eth",
+    "at": [
+     260.2,
+     58.6
+    ],
+    "w": 159.3,
+    "h": 212,
+    "out": "t",
+    "label": "Ethernet"
+   },
+   {
+    "t": "usba",
+    "at": [
+     120.1,
+     21.6
+    ],
+    "w": 58.2,
+    "h": 139,
+    "out": "t",
+    "label": "USB-A"
+   },
+   {
+    "t": "usbc",
+    "at": [
+     177.5,
+     421.8
+    ],
+    "w": 91.2,
+    "h": 58,
+    "out": "b",
+    "label": "USB-C"
+   },
+   {
+    "t": "btn",
+    "at": [
+     288,
+     416.8
+    ],
+    "w": 32,
+    "h": 30,
+    "label": "Recovery"
+   },
+   {
+    "t": "btn",
+    "at": [
+     351,
+     416.8
+    ],
+    "w": 32,
+    "h": 30,
+    "label": "Reset"
+   },
+   {
+    "t": "soc",
+    "at": [
+     255.2,
+     268
+    ],
+    "w": 100,
+    "h": 100,
+    "label": "SG2000"
+   },
+   {
+    "t": "hole",
+    "at": [
+     25.4,
+     25.4
+    ],
+    "w": 25,
+    "ring": 50
+   },
+   {
+    "t": "hole",
+    "at": [
+     406.4,
+     25.4
+    ],
+    "w": 25,
+    "ring": 50
+   },
+   {
+    "t": "hole",
+    "at": [
+     25.4,
+     406.4
+    ],
+    "w": 25,
+    "ring": 50
+   },
+   {
+    "t": "hole",
+    "at": [
+     406.4,
+     406.4
+    ],
+    "w": 25,
+    "ring": 50
+   }
+  ],
+  "headers": {
+   "J3": {
+    "at": [
+     393.7,
+     63.5
+    ],
+    "step": [
+     25.4,
+     0
+    ],
+    "cols": 2,
+    "rowstep": [
+     0,
+     25.4
+    ],
+    "tags": "right",
+    "pad": 8
+   },
+   "J4": {
+    "at": [
+     38.1,
+     368.3
+    ],
+    "step": [
+     -25.4,
+     0
+    ],
+    "cols": 2,
+    "rowstep": [
+     0,
+     -25.4
+    ],
+    "tags": "left",
+    "pad": 8
+   }
+  }
+ },
+ "overlays": [
+  "sg2000"
+ ]
+}

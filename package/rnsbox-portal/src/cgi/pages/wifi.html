@@ -391,6 +391,26 @@ function syncStandard(){
   var staSec=document.getElementById('sta_security');
   var bands=document.querySelectorAll('input[name="ap_band"]');
   if(staSec){ syncStaSecurity(); }
+  // The STA switch applies at once: a scan needs the station side up on the
+  // radio, so the toggle goes to /wifi/mode on its own and the page comes
+  // back with the scan ready; the server-side check stays for anything else.
+  var staSw=document.querySelector('input[name="sta_enable"]'), scanBtn=document.getElementById('scanbtn');
+  if(staSw && scanBtn){
+    scanBtn.title=staSw.checked?'':'Turn on STA mode first';
+    staSw.addEventListener('change', function(){
+      scanBtn.disabled=!staSw.checked;
+      if(!staSw.checked) stopScan();
+      var f=document.createElement('form');
+      f.method='post'; f.action='__BASE__/wifi/mode'; f.style.display='none';
+      var i=document.createElement('input');
+      i.type='hidden'; i.name='only'; i.value='sta'; f.appendChild(i);
+      if(staSw.checked){
+        i=document.createElement('input'); i.type='hidden'; i.name='sta_enable'; i.value='on'; f.appendChild(i);
+      }
+      scanBtn.title='Applying…';
+      document.body.appendChild(f); f.submit();
+    });
+  }
   for(var bi=0; bi<bands.length; bi++)
     bands[bi].addEventListener('change', function(){ syncStandard(); fillChannels(); });
   if(stdEl) stdEl.addEventListener('change', function(){ syncWidth(); fillChannels(); });

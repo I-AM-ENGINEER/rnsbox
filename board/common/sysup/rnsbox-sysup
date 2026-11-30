@@ -1,0 +1,1341 @@
+#!/usr/bin/env python3
+"""rnsbox-sysup — manual whole-system update from the SD image itself.
+
+The upload is the very image that is flashed to a card (rnsbox-<board>.img or
+its .xz), nothing converted: the box unpacks it. Stage time (box up, user
+waiting): both partitions of the image are unpacked in user space (xz,
+and the ext4 rootfs read straight from the
+stream; the kernels carry no loop device) into a staging tree under /var/lib/rnsbox-sysup, checked, and
+scheduled. Boot time (S03sysup, before the services start): the staged tree
+is copied over the running system and the box reboots into it.
+
+Crash safety on a single-rootfs card: every file is written to a temporary
+name, fsynced, then renamed over the old one, so a file is always whole (old
+or new), and the "pending" note is removed only after everything is on the
+flash. Power cut anywhere -> the next boot finds the note and installs again.
+The boot partition (kernel, DTB, fip) is written last, when the rootfs is
+complete.
+
+What stays untouched: user and device state (see SKIP) and every config file
+whose content differs from the factory one (see CONFIG): the operator's
+settings are kept as they are.
+
+Commands:
+  status                print the state JSON (staging progress included)
+  begin --size N        start an upload: check free space, reset the file
+  prepare [--sha256 H]  unpack and check the uploaded image (slow; detached)
+  stage                 schedule the checked image for the next boot
+  clear                 drop the uploaded image, the staging tree, the schedule
+  install FILE          like prepare + stage for a file already on the box
+  boot                  init hook: install the scheduled image, reboot
+
+RNSBOX_SYSUP_HOME / RNSBOX_SYSUP_ROOT move the state dir and the root
+(tests on a directory tree).
+"""
+
+import argparse
+import calendar
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+HOME = os.environ.get("RNSBOX_SYSUP_HOME", "/var/lib/rnsbox-sysup")
+ROOT = os.environ.get("RNSBOX_SYSUP_ROOT", "")
+MAX_UPLOAD = 1024 * 1024 * 1024
+FREE_MARGIN = 24 * 1024 * 1024     # room for the temp files of the install
+CHUNK = 1024 * 1024
+FAT_TYPES = (0x01, 0x04, 0x06, 0x0b, 0x0c, 0x0e)
+
+INCOMING = "incoming.img"
+STAGED = "staged.json"
+PENDING = "pending.json"
+PROGRESS = "progress.json"
+RESULT = "result.json"
+MANIFEST = "manifest.json"
+P1 = "p1.img"
+TREE = "tree"                      # tree/rootfs and tree/boot
+
+# Trees the image carries but a running box owns: never read, never written.
+SKIP = ("dev", "proc", "sys", "tmp", "run", "media", "mnt", "home", "root",
+        "lost+found", "var")
+# Config: written only when it is missing or still byte-identical to the
+# factory file. A config the operator or the box changed is kept as it is.
+CONFIG = ("etc/shadow", "etc/gshadow", "etc/passwd", "etc/group",
+          "etc/subuid", "etc/subgid", "etc/hostname", "etc/hosts",
+          "etc/hostapd.conf", "etc/wpa_supplicant.conf", "etc/dnsmasq.conf",
+          "etc/dhcpcd.conf", "etc/dhcpcd.exit-hook", "etc/ntp.conf",
+          "etc/resolv.conf", "etc/resolvconf.conf", "etc/nftables.conf",
+          "etc/network/", "etc/default/", "etc/rnsbox/", "etc/reticulum/",
+          "etc/lxmd/", "etc/ssh/", "etc/dropbear/")
+BOOT_CONFIG = ("cmdline.txt", "config.txt", "uEnv.txt", "usb.")
+# The interpreter must stay whole while it works: its own tree goes last.
+LAST = ("usr/lib/python", "usr/lib/libpython", "lib/libpython", "usr/bin/python")
+
+
+class Fail(Exception):
+    pass
+
+
+def p(path):
+    return ROOT + "/" + path
+
+
+def state(name):
+    return os.path.join(HOME, name)
+
+
+# ---- storage ---------------------------------------------------------------
+
+
+def sync_dir_of(path):
+    try:
+        fd = os.open(os.path.dirname(path), os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def fsync_file(fd):
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+
+
+def write_json_atomic(path, obj):
+    data = json.dumps(obj, indent=1) + "\n"
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.rename(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    sync_dir_of(path)
+
+
+def write_json(path, obj):
+    """Volatile progress: a plain write is enough."""
+    try:
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(obj) + "\n")
+        os.rename(tmp, path)
+    except OSError:
+        pass
+
+
+def read_json(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def read_small(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def log(msg):
+    try:
+        with open(state("sysup.log"), "a") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except OSError:
+        pass
+    print(msg)
+    sys.stdout.flush()
+
+
+def free_bytes(path):
+    try:
+        st = os.statvfs(path)
+        return st.f_bavail * st.f_frsize
+    except OSError:
+        return 0
+
+
+def mib(n):
+    return "%d MiB" % (n // 1048576)
+
+
+def running_version():
+    return read_small(p("etc/rnsbox/image.ver"))
+
+
+def board_id():
+    return read_small(p("etc/rnsbox/board.id"))
+
+
+def need_tool(name):
+    path = shutil.which(name)
+    if not path:
+        raise Fail("this image has no %s: it cannot unpack updates" % name)
+    return path
+
+
+# ---- the image file --------------------------------------------------------
+
+
+def parse_mbr(sector):
+    """[(start byte, size byte, type)] of the MBR's four entries."""
+    if len(sector) < 512 or sector[510:512] != b"\x55\xaa":
+        raise Fail("the file is not an RNSBox SD image (no partition table)")
+    out = []
+    for i in range(4):
+        e = sector[446 + 16 * i: 446 + 16 * (i + 1)]
+        ptype = e[4]
+        start = int.from_bytes(e[8:12], "little")
+        count = int.from_bytes(e[12:16], "little")
+        if ptype and count:
+            out.append((start * 512, count * 512, ptype))
+    return out
+
+
+def layout(parts):
+    """Partition 1 is the boot FAT, partition 2 the ext4 rootfs."""
+    if len(parts) < 2 or parts[0][2] not in FAT_TYPES or parts[1][2] != 0x83:
+        raise Fail("the image has an unexpected layout (a boot FAT and an "
+                   "ext4 rootfs are expected): it cannot be installed here")
+    return parts[0], parts[1]
+
+
+def image_header(path):
+    """The first sector, for the partition table. A peek: nothing is checked."""
+    f, finish = source_stream(path)
+    try:
+        return f.read(512)
+    finally:
+        finish(peek=True)
+
+
+def source_stream(path):
+    """(stream of the raw image, finish(peek)). finish() raises on a bad
+    .xz; a peek stops xz early, which is no damage."""
+    with open(path, "rb") as f:
+        magic = f.read(6)
+    if magic == bytes([0xfd]) + b"7zXZ" + bytes([0]):
+        xz = need_tool("xz")
+        proc = subprocess.Popen([xz, "-dc", path], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+        f = proc.stdout
+
+        def finish(peek=False):
+            if peek:
+                proc.kill()
+                f.close()
+                proc.wait()
+                return
+            f.close()
+            err = proc.stderr.read().decode("utf-8", "replace").strip()
+            if proc.wait() != 0:
+                raise Fail("the .xz archive is damaged: %s" % (err or "xz failed"))
+        return f, finish
+
+    def nothing(peek=False):
+        pass
+    return open(path, "rb"), nothing
+
+
+class Sparse(object):
+    """A partition carved out of the stream: zero blocks take no flash."""
+
+    def __init__(self, path):
+        self.f = open(path, "wb")
+        self.pos = 0
+
+    def write(self, b):
+        if b.count(0) != len(b):
+            self.f.seek(self.pos)
+            self.f.write(b)
+        self.pos += len(b)
+
+    def fill_to(self, end):
+        if self.pos < end:
+            self.write(bytes(end - self.pos))
+
+    def close(self):
+        # no fsync: the copy is read once, right after, and is not state
+        self.f.close()
+
+# ---- staging tree ----------------------------------------------------------
+#
+# The rootfs is read straight out of the image stream: no loop device, no
+# copy of the partition on the flash. ext4 is simple enough for that:
+#   pass A  superblock, group descriptors, inode tables, and the extent
+#           index / indirect blocks as they come by -> every file's extents;
+#   pass B  every extent is contiguous, so the stream is read run by run
+#           straight into a per-inode file; directory blocks stay in memory
+#           and the tree is assembled from them at the end.
+# Hardlinks, owners, modes and mtimes come from the filesystem itself.
+# Only what the install needs is written: the SKIP trees are not unpacked.
+
+INODE_ROOT = 2
+EXT4_MAGIC = 0xEF53
+EXTENTS_FL = 0x00080000
+INLINE_DATA_FL = 0x10000000
+BAD_INCOMPAT = 0x00000400 | 0x00008000     # bigalloc, inline_data
+PTRS_PER_BLOCK = 1024                      # 4 KiB blocks, 4-byte pointers
+
+
+def walk_tree(base):
+    """[(relative path, kind, source)] of a staged tree, in install order."""
+    out = []
+    for d, dirs, fs in os.walk(base):
+        rel_dir = os.path.relpath(d, base)
+        if rel_dir != "." and rel_dir.split(os.sep)[0] in SKIP:
+            dirs[:] = []
+            continue
+        for name in fs:
+            full = os.path.join(d, name)
+            rel = os.path.relpath(full, base).replace(os.sep, "/")
+            if rel.split("/")[0] in SKIP:
+                continue
+            if os.path.islink(full):
+                out.append((rel, "l", full))
+            elif os.path.isfile(full):
+                out.append((rel, "f", full))
+    out.sort(key=lambda x: (1 if x[0].startswith(LAST) else 0, x[0]))
+    return out
+
+
+class Ext4(object):
+    """The metadata of an ext4 filesystem (4 KiB blocks), gathered block by
+    block in whatever order the blocks arrive."""
+
+    def __init__(self):
+        self.bs = 4096
+        self.inodes = {}      # inode number -> {mode, uid, gid, size, mtime, ...}
+        self.extents = {}     # inode number -> [(logical block, count, physical)]
+        self.dirs = {}        # inode number -> {logical block: bytes}
+        self.wanted = {}      # physical block -> [(inode, depth, logical base)]
+        self.tables = {}      # first block of an inode table -> its first inode
+        self.seen = set()     # inode table blocks already parsed
+        self.pending = 0
+
+    def feed(self, blk, data):
+        if not self.tables:
+            if blk == 0:
+                self.superblock(data[1024:2048])
+            elif getattr(self, "desc_block", None) == blk:
+                self.desc_data = data
+                self.descriptors()
+            return
+        want = self.wanted.pop(blk, None)
+        if want:
+            self.pending -= len(want)
+            for ino, depth, base in want:
+                if depth == 0:
+                    self.extent_tree(ino, data)
+                else:
+                    self.indirect(ino, depth, base, data)
+            return
+        if blk in self.seen:
+            return
+        self.seen.add(blk)
+        for first, base in self.tables.items():
+            if first <= blk < first + self.table_len:
+                per = self.bs // self.inode_size
+                for i in range(per):
+                    self.inode(base + (blk - first) * per + i,
+                               data[i * self.inode_size:(i + 1) * self.inode_size])
+                return
+
+    def superblock(self, sb):
+        if struct.unpack_from("<H", sb, 56)[0] != EXT4_MAGIC:
+            raise Fail("the second partition of the image is not ext4")
+        if struct.unpack_from("<I", sb, 24)[0] != 2:
+            raise Fail("the rootfs of the image does not use 4 KiB blocks")
+        if struct.unpack_from("<I", sb, 96)[0] & BAD_INCOMPAT:
+            raise Fail("the rootfs of the image uses ext4 features this "
+                       "cannot read (bigalloc or inline data)")
+        self.inodes_per_group = struct.unpack_from("<I", sb, 40)[0]
+        self.inode_size = struct.unpack_from("<H", sb, 88)[0]
+        self.desc_size = struct.unpack_from("<H", sb, 254)[0] or 32
+        first_data_block = struct.unpack_from("<I", sb, 20)[0]
+        per_group = struct.unpack_from("<I", sb, 32)[0]
+        total = struct.unpack_from("<I", sb, 4)[0] + \
+            (struct.unpack_from("<I", sb, 336)[0] << 32)
+        self.n_groups = (total - first_data_block + per_group - 1) // per_group
+        # the descriptor table starts right after the superblock block; with
+        # 4 KiB blocks and up to 128 groups it fits in one block
+        self.desc_block = first_data_block + 1
+        if self.n_groups * self.desc_size > self.bs:
+            raise Fail("the rootfs of the image has too many block groups")
+        self.table_len = (self.inodes_per_group * self.inode_size + self.bs - 1) // self.bs
+
+    def descriptors(self):
+        d = self.desc_data
+        for g in range(self.n_groups):
+            off = g * self.desc_size
+            first = struct.unpack_from("<I", d, off + 8)[0]
+            if self.desc_size >= 64:
+                first += struct.unpack_from("<I", d, off + 40)[0] << 32
+            self.tables[first] = g * self.inodes_per_group + 1
+
+    def inode(self, ino, raw):
+        if len(raw) < 108:
+            return
+        mode, uid = struct.unpack_from("<HH", raw, 0)
+        mtime = struct.unpack_from("<I", raw, 16)[0]
+        gid, links, blocks, flags = struct.unpack_from("<HHII", raw, 24)
+        size_hi = struct.unpack_from("<I", raw, 108)[0]
+        if mode == 0 or links == 0:
+            return
+        if flags & INLINE_DATA_FL:
+            raise Fail("the rootfs of the image keeps data inside its inodes")
+        kind = stat.S_IFMT(mode)
+        size = struct.unpack_from("<I", raw, 4)[0]
+        self.inodes[ino] = {"mode": mode, "uid": uid, "gid": gid, "mtime": mtime,
+                            "blocks": blocks, "kind": kind, "block": raw[40:100],
+                            "size": size + ((size_hi << 32) if kind == stat.S_IFREG else 0)}
+        if kind not in (stat.S_IFREG, stat.S_IFLNK, stat.S_IFDIR):
+            return
+        if kind == stat.S_IFLNK and blocks == 0 and size <= 60:
+            return                  # a short symlink: its target is in the inode
+        if flags & EXTENTS_FL:
+            self.extent_tree(ino, raw[40:100])
+            return
+        # the old direct / indirect block map
+        for i in range(12):
+            phys = struct.unpack_from("<I", raw, 40 + 4 * i)[0]
+            if phys:
+                self.add(ino, i, 1, phys)
+        bases = (0, 12, 12 + PTRS_PER_BLOCK, 12 + PTRS_PER_BLOCK + PTRS_PER_BLOCK ** 2)
+        for depth, slot in ((1, 12), (2, 13), (3, 14)):
+            phys = struct.unpack_from("<I", raw, 40 + 4 * slot)[0]
+            if phys:
+                self.pending += 1
+                self.wanted.setdefault(phys, []).append((ino, depth, bases[depth]))
+
+    def add(self, ino, logical, count, phys):
+        self.extents.setdefault(ino, []).append((logical, count, phys))
+
+    def extent_tree(self, ino, block):
+        magic, entries, _max, depth = struct.unpack_from("<HHHH", block, 0)
+        if magic != 0xF30A:
+            raise Fail("bad extent header in the rootfs of the image")
+        for i in range(min(entries, (len(block) - 12) // 12)):
+            e = block[12 + 12 * i: 24 + 12 * i]
+            if depth == 0:
+                logical, length, hi, lo = struct.unpack("<IHHI", e)
+                if not length & 0x8000:          # unwritten: a hole
+                    self.add(ino, logical, length & 0x7FFF, (hi << 32) + lo)
+            else:
+                _logical, lo, hi = struct.unpack("<IIH", e[:10])
+                self.pending += 1
+                self.wanted.setdefault((hi << 32) + lo, []).append((ino, 0, 0))
+
+    def indirect(self, ino, depth, base, data):
+        for i in range(PTRS_PER_BLOCK):
+            phys = struct.unpack_from("<I", data, 4 * i)[0]
+            if not phys:
+                continue
+            if depth == 1:
+                self.add(ino, base + i, 1, phys)
+            else:
+                self.pending += 1
+                self.wanted.setdefault(phys, []).append(
+                    (ino, depth - 1, base + i * PTRS_PER_BLOCK))
+
+    def index_done(self):
+        """Every inode table block has been fed, and nothing is pending."""
+        need = set()
+        for first in self.tables:
+            need.update(range(first, first + self.table_len))
+        return bool(need) and need <= self.seen and not self.pending
+
+    def runs(self):
+        """[(physical, blocks, inode, logical)] in image order: pass B."""
+        out = [(phys, count, ino, logical)
+               for ino, ext in self.extents.items() for logical, count, phys in ext]
+        out.sort()
+        return out
+
+
+class Reader(object):
+    """Sequential reading of the raw image (xz -dc or a plain .img)."""
+
+    def __init__(self, path):
+        self.f, self.finish_raw = source_stream(path)
+        self.pos = 0
+        self.win = b""
+        self.wpos = 0
+
+    def skip(self, n):
+        self.read(n)
+
+    def read(self, n):
+        out = []
+        while n > 0:
+            b = self.f.read(min(n, CHUNK))
+            if not b:
+                raise Fail("the image is truncated")
+            out.append(b)
+            n -= len(b)
+            self.pos += len(b)
+        return b"".join(out)
+
+    def to(self, pos):
+        if pos < self.pos:
+            raise Fail("the image stream has to go backwards")
+        self.read(pos - self.pos)
+
+    def close(self):
+        try:
+            self.finish_raw()
+        except Fail:
+            pass                     # pass A stops early: xz gets a closed pipe
+
+    def at(self, pos, n):
+        """n bytes at pos, pos never behind the stream. Sequential data is
+        read in large windows: thousands of small pipe reads are slow."""
+        if pos < self.wpos:
+            raise Fail("the image stream has to go backwards")
+        end = self.wpos + len(self.win)
+        if pos > end:
+            self.skip(pos - end)
+            self.win, self.wpos, end = b"", pos, pos
+        elif pos > self.wpos:          # keep only what is still ahead
+            self.win = self.win[pos - self.wpos:]
+            self.wpos, end = pos, end
+        need = pos + n - end
+        if need > 0:
+            self.win += self.read(need if need > CHUNK else 2 * CHUNK)
+        return self.win[pos - self.wpos:pos - self.wpos + n]
+
+
+def write_run(ino_dir, ino, offset, data):
+    try:
+        fd = os.open(os.path.join(ino_dir, str(ino)), os.O_WRONLY | os.O_CREAT, 0o600)
+        try:
+            os.pwrite(fd, data, offset)
+        finally:
+            os.close(fd)
+    except OSError as e:
+        raise Fail("cannot write the unpacked files: %s" % e)
+
+
+def fat_read(img, dest):
+    """The files of a FAT12/16/32 image (the boot partition) into dest.
+    Returns how many were written. The partition is small (16..48 MiB), so
+    its allocation table is simply read whole."""
+    with open(img, "rb") as f:
+        bpb = f.read(512)
+        bps = struct.unpack_from("<H", bpb, 11)[0]
+        spc = bpb[13]
+        rsvd = struct.unpack_from("<H", bpb, 14)[0]
+        nfats = bpb[16]
+        root_entries = struct.unpack_from("<H", bpb, 17)[0]
+        fat_sectors = struct.unpack_from("<H", bpb, 22)[0] or struct.unpack_from("<I", bpb, 36)[0]
+        root_cluster = struct.unpack_from("<I", bpb, 44)[0]
+        if not 512 <= bps <= 4096 or not spc or not nfats or not fat_sectors or bps % 512:
+            raise Fail("the boot partition of the image is not a readable FAT")
+        wide = root_entries == 0                            # FAT32
+        clus = bps * spc
+        fat_off = rsvd * bps
+        f.seek(fat_off)
+        fat = f.read(fat_sectors * bps)
+        root_secs = (root_entries * 32 + bps - 1) // bps
+        data_off = fat_off + nfats * fat_sectors * bps + root_secs * bps
+
+        window = [0, b""]          # 1 MiB window: small reads are slow on a card
+
+        def fetch(off, n):
+            base = off - off % CHUNK
+            if not (window[0] <= off and off + n <= window[0] + len(window[1])):
+                f.seek(base)
+                window[1] = f.read(n + CHUNK if n > CHUNK else 2 * CHUNK)
+                window[0] = base
+            return window[1][off - window[0]:off - window[0] + n]
+
+        def chain(first):
+            out, n, seen = [], first, 0
+            while 2 <= n and n < (0xFFF8 if not wide else 0x0FFFFFF8) and seen < 1 << 20:
+                out.append(n)
+                n = struct.unpack_from("<H" if not wide else "<I", fat,
+                                       (2 if not wide else 4) * n)[0]
+                if wide:
+                    n &= 0x0FFFFFFF
+                seen += 1
+            return out
+
+        def cluster_data(first):
+            out, i, cl = [], 0, chain(first)
+            while i < len(cl):        # consecutive clusters: one read
+                j = i
+                while j + 1 < len(cl) and cl[j + 1] == cl[j] + 1:
+                    j += 1
+                out.append(fetch(data_off + (cl[i] - 2) * clus, (j - i + 1) * clus))
+                i = j + 1
+            return b"".join(out)
+
+        def lfn_part(e):
+            return e[1:11] + e[14:26] + e[28:32]
+
+        count = [0]
+
+        def walk(entries, rel):
+            lfn = {}
+            for i in range(0, len(entries) - 31, 32):
+                e = entries[i:i + 32]
+                if e[0] == 0:
+                    break
+                if e[0] == 0xE5 or e[11] == 0x0F:
+                    if e[11] == 0x0F and e[0] != 0xE5:
+                        lfn[e[0] & 0x1F] = lfn_part(e)
+                    else:
+                        lfn = {}
+                    continue
+                first = struct.unpack_from("<H", e, 26)[0] | \
+                    (struct.unpack_from("<H", e, 20)[0] << 16)
+                size = struct.unpack_from("<I", e, 28)[0]
+                attr = e[11]
+                name = None
+                if lfn:
+                    name = b"".join(lfn[k] for k in sorted(lfn)).decode("utf-16-le", "replace")
+                    name = name.split("\x00")[0].rstrip("\uffff")
+                if not name:
+                    base = e[0:8].decode("ascii", "replace").rstrip()
+                    ext = e[8:11].decode("ascii", "replace").rstrip()
+                    if base and ord(base[0]) == 0x05:
+                        base = chr(0xE5) + base[1:]
+                    # a bare 8.3 name is stored uppercase; the kernel shows
+                    # it lowercased (the default shortname=lower), so use that
+                    name = (base + ("." + ext if ext else "")).lower()
+                lfn = {}
+                if name in (".", "..") or attr & 0x08:      # "." "..", volume label
+                    continue
+                path = os.path.join(dest, rel, name) if rel else os.path.join(dest, name)
+                if attr & 0x10:
+                    os.mkdir(path)
+                    walk(cluster_data(first), name if not rel else rel + "/" + name)
+                else:
+                    atomic_fat_file(path, cluster_data(first)[:size], e)
+                    count[0] += 1
+
+        if wide:
+            walk(cluster_data(root_cluster), "")
+        else:
+            f.seek(fat_off + nfats * fat_sectors * bps)
+            walk(f.read(root_entries * 32), "")
+        return count[0]
+
+
+def atomic_fat_file(path, data, e):
+    with open(path, "wb") as o:
+        o.write(data)
+    tim, date = struct.unpack_from("<HH", e, 22)     # last write time, date
+    if date:
+        t = calendar.timegm((1980 + (date >> 9), (date >> 5) & 15, date & 31,
+                             tim >> 11, (tim >> 5) & 63, (tim & 31) * 2, 0, 0, 0))
+        try:
+            os.utime(path, (t, t))
+        except (OSError, OverflowError, ValueError):
+            pass
+
+def unpack_image(path, p1, p2, progress):
+    """Both partitions of the image into the staging tree, straight from
+    the stream. Returns the Ext4 metadata (for the tree assembly)."""
+    tree = state(TREE)
+    shutil.rmtree(tree, ignore_errors=True)
+    os.makedirs(os.path.join(tree, "rootfs"))
+    os.makedirs(os.path.join(tree, "boot"))
+    ino_dir = os.path.join(tree, "ino")
+    os.mkdir(ino_dir)
+    fs = Ext4()
+    total = p2[0] + p2[1]
+    nblocks = (p2[1] + fs.bs - 1) // fs.bs
+
+    # -- pass A: the boot partition, then the rootfs metadata
+    rd = Reader(path)
+    try:
+        s1 = Sparse(state(P1))
+        rd.to(p1[0])
+        s1.write(rd.read(p1[1]))
+        s1.close()
+        rd.to(p2[0])
+        blk = 0
+        while blk < nblocks:
+            data = rd.read(min(CHUNK, (nblocks - blk) * fs.bs))
+            for off in range(0, len(data), fs.bs):
+                fs.feed(blk, data[off:off + fs.bs])
+                blk += 1
+            write_json(progress, {"stage": "index", "done": blk * fs.bs, "total": p2[1]})
+            if fs.index_done():
+                break           # the inode tables sit early in the partition
+        # index / indirect blocks that sat before their inode table in the
+        # stream: one more pass, only for those
+        for _ in range(3):
+            if not fs.pending:
+                break
+            rd.close()
+            rd = Reader(path)
+            rd.to(p2[0])
+            for blk in range(nblocks):
+                if not fs.wanted:
+                    break
+                fs.feed(blk, rd.read(fs.bs))
+        if fs.pending:
+            raise Fail("cannot find every metadata block of the image's rootfs")
+    finally:
+        rd.close()
+
+    # -- boot partition files (a FAT), then done with that copy
+    write_json(progress, {"stage": "boot", "done": 0, "total": 1})
+    n_boot = fat_read(state(P1), os.path.join(tree, "boot"))
+    try:
+        os.unlink(state(P1))
+    except OSError:
+        pass
+    if not os.listdir(os.path.join(tree, "boot")):
+        raise Fail("cannot read the boot partition of the image")
+
+    runs = fs.runs()
+    write_json(progress, {"stage": "files", "done": 0, "total": len(runs)})
+    rd = Reader(path)
+    try:
+        for n, (phys, count, ino, logical) in enumerate(runs):
+            left, off, where = count * fs.bs, logical * fs.bs, p2[0] + phys * fs.bs
+            is_dir = fs.inodes[ino]["kind"] == stat.S_IFDIR
+            while left:
+                data = rd.at(where, min(left, 4 * CHUNK))
+                where += len(data)
+                if is_dir:
+                    blocks = fs.dirs.setdefault(ino, {})
+                    for i in range(len(data) // fs.bs):
+                        blocks[off // fs.bs + i] = data[i * fs.bs:(i + 1) * fs.bs]
+                else:
+                    write_run(ino_dir, ino, off, data)
+                left -= len(data)
+                off += len(data)
+            if n % 200 == 0:
+                write_json(progress, {"stage": "files", "done": n, "total": len(runs)})
+    finally:
+        rd.close()
+    write_json(progress, {"stage": "tree", "done": 0, "total": 1})
+    assemble(fs, os.path.join(tree, "rootfs"), ino_dir)
+    return fs
+
+
+def dir_entries(block):
+    """(name, inode) of one directory block. inode 0 ends the list (an
+    indexed directory keeps its hash index there)."""
+    off = 0
+    while off + 8 <= len(block):
+        ino, rec, nlen = struct.unpack_from("<IHB", block, off)
+        if ino == 0 or rec < 8 or off + rec > len(block):
+            return
+        yield block[off + 8:off + 8 + nlen].decode("utf-8", "surrogateescape"), ino
+        off += rec
+
+
+def meta(path, node):
+    try:
+        os.chown(path, node["uid"], node["gid"])      # first: chown drops setuid/setgid
+        os.chmod(path, node["mode"] & 0o7777)
+        os.utime(path, (node["mtime"], node["mtime"]))
+    except OSError:
+        pass
+
+
+def assemble(fs, root, ino_dir):
+    """The directory tree, from the root inode down. A file is moved from
+    the per-inode area on its first name and hardlinked on the next ones."""
+    placed = {}
+
+    def visit(dino, rel):
+        blocks = fs.dirs.get(dino, {})
+        for i in sorted(blocks):
+            for name, child in dir_entries(blocks[i]):
+                if name in (".", ".."):
+                    continue
+                node = fs.inodes.get(child)
+                if not node:
+                    continue
+                if not rel and name in SKIP:
+                    continue
+                path = os.path.join(root, rel, name) if rel else os.path.join(root, name)
+                kind = node["kind"]
+                src = os.path.join(ino_dir, str(child))
+                if kind == stat.S_IFDIR:
+                    os.mkdir(path, 0o700)
+                    visit(child, name if not rel else rel + "/" + name)
+                    meta(path, node)
+                elif kind == stat.S_IFREG:
+                    if os.path.exists(src):
+                        os.truncate(src, node["size"])
+                        os.rename(src, path)
+                        placed[child] = path
+                    elif child in placed:
+                        os.link(placed[child], path)
+                    else:
+                        fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+                        os.close(fd)
+                        placed[child] = path
+                    meta(path, node)
+                elif kind == stat.S_IFLNK:
+                    # a short target lives in the inode itself
+                    if node["size"] <= 60 and node["blocks"] == 0:
+                        target = node["block"][:node["size"]].decode("utf-8", "surrogateescape")
+                    else:
+                        with open(src, "rb") as f:
+                            target = f.read(node["size"]).decode("utf-8", "surrogateescape")
+                        os.unlink(src)
+                    os.symlink(target, path)
+                    try:
+                        os.utime(path, (node["mtime"], node["mtime"]), follow_symlinks=False)
+                    except (OSError, NotImplementedError):
+                        pass
+                elif kind in (stat.S_IFCHR, stat.S_IFBLK):
+                    dev = struct.unpack_from("<I", node["block"], 0)[0]
+                    try:
+                        os.mknod(path, node["mode"], dev)
+                    except OSError:
+                        pass
+                    meta(path, node)
+                # fifos and sockets: nothing to carry over
+
+    visit(INODE_ROOT, "")
+    shutil.rmtree(ino_dir, ignore_errors=True)
+
+# ---- what the install will do ---------------------------------------------
+
+
+def is_config(path):
+    return path.startswith(CONFIG)
+
+
+def is_boot_config(path):
+    return path[len("boot/"):].startswith(BOOT_CONFIG)
+
+
+def is_regular(target):
+    return os.path.isfile(target) and not os.path.islink(target)
+
+
+def same_content(target, src):
+    if not is_regular(target):
+        return False
+    try:
+        if os.path.getsize(target) != os.path.getsize(src):
+            return False
+        with open(target, "rb") as a, open(src, "rb") as b:
+            while True:
+                x, y = a.read(CHUNK), b.read(CHUNK)
+                if x != y:
+                    return False
+                if not x:
+                    return True
+    except OSError:
+        return False
+
+
+def members():
+    """{path: (kind, staged source)}: rootfs paths and "boot/<file>"."""
+    out = {}
+    for rel, kind, full in walk_tree(state(TREE) + "/rootfs"):
+        out[rel] = (kind, full)
+    for rel, kind, full in walk_tree(state(TREE) + "/boot"):
+        out["boot/" + rel] = (kind, full)
+    return out
+
+
+def removals(mems):
+    """Tracked files of the previous install that the new one no longer has."""
+    old = read_json(state(MANIFEST)) or {}
+    out = []
+    for path in old.get("files", []):
+        if path in mems or is_config(path) or is_boot_config(path):
+            continue
+        t = p(path)
+        if os.path.isfile(t) or os.path.islink(t):
+            out.append(path)
+    return out
+
+
+def validate_for_this_board(tree):
+    want = board_id()
+    have = read_small(os.path.join(tree, "rootfs", "etc", "rnsbox", "board.id"))
+    if not want:
+        raise Fail("this image has no board id (/etc/rnsbox/board.id): "
+                   "refusing to guess")
+    if not have:
+        raise Fail("the uploaded image carries no board id: it was built "
+                   "before system updates existed")
+    if have != want:
+        raise Fail("that image is for board %s, the box is %s" % (have, want))
+
+
+def stage_done(t0, name, timings):
+    """How long each stage took (goes into staged.json for the page)."""
+    now = time.time()
+    timings[name] = round(now - t0)
+    return now
+
+
+def prepare(sha256=None, path=None):
+    """Unpack and check the uploaded image. Long: the CGI runs it detached."""
+    path = path or state(INCOMING)
+    progress = state(PROGRESS)
+    timings = {}
+    if not os.path.isfile(path):
+        raise Fail("nothing uploaded")
+    try:
+        os.unlink(state(STAGED))
+    except OSError:
+        pass
+    t0 = time.time()
+    write_json(progress, {"stage": "hash", "done": 0, "total": os.path.getsize(path)})
+    try:
+        h = hashlib.sha256()
+        size = done = 0
+        with open(path, "rb") as f:
+            while True:
+                b = f.read(CHUNK)
+                if not b:
+                    break
+                h.update(b)
+                size += len(b)
+                if size - done >= 8 * 1024 * 1024:
+                    done = size
+                    write_json(progress, {"stage": "hash", "done": size, "total": size})
+        digest = h.hexdigest()
+        t = stage_done(t0, "read", timings)
+        if sha256 and sha256.lower() != digest:
+            raise Fail("SHA-256 mismatch: the upload is incomplete or is not "
+                       "the file that was checked (it hashes to %s)" % digest)
+        p1, p2 = layout(parse_mbr(image_header(path)))
+        need = p1[1] + FREE_MARGIN       # only the staged files take room
+        if free_bytes(HOME) < need:
+            raise Fail("not enough room to unpack the image here: %s free, "
+                       "about %s needed" % (mib(free_bytes(HOME)), mib(need)))
+        write_json(progress, {"stage": "index", "done": 0, "total": p2[1]})
+        unpack_image(path, p1, p2, progress)
+        t = stage_done(t, "unpack", timings)
+        sync_dir_of(state(TREE))
+        validate_for_this_board(state(TREE))
+        mems = members()
+        kept = []
+        for path_, (kind, src) in mems.items():
+            if kind == "f" and is_config(path_) and is_regular(p(path_)) \
+                    and not same_content(p(path_), src):
+                kept.append(path_)
+        out = {"board": board_id(), "sha256": digest, "image_bytes": size,
+               "version": read_small(os.path.join(state(TREE), "rootfs", "etc",
+                                                  "rnsbox", "image.ver")),
+               "prepared_in": round(time.time() - t0), "seconds": timings,
+               "files": len(mems),
+               "boot_files": sum(1 for x in mems if x.startswith("boot/")),
+               "kept": kept, "remove": len(removals(mems))}
+        out["same_version"] = out["version"] == running_version()
+        write_json_atomic(state(STAGED), out)
+        try:
+            os.unlink(progress)
+        except OSError:
+            pass
+        log("prepared %s from %s in %s s" % (out["version"], os.path.basename(path),
+                                             out["prepared_in"]))
+        return out
+    except Fail as e:
+        drop_partial()
+        write_json(progress, {"stage": "failed", "error": str(e)})
+        raise
+    except (OSError, subprocess.SubprocessError) as e:
+        drop_partial()
+        msg = "not enough space on the flash" if isinstance(e, OSError) and e.errno == 28 \
+            else "%s: %s" % (type(e).__name__, e)
+        write_json(progress, {"stage": "failed", "error": msg})
+        raise Fail(msg)
+
+
+def drop_partial():
+    for n in (P1, STAGED):
+        try:
+            os.unlink(state(n))
+        except OSError:
+            pass
+    shutil.rmtree(state(TREE), ignore_errors=True)
+
+
+# ---- commands --------------------------------------------------------------
+
+
+def cmd_status():
+    st = read_json(state(STAGED))
+    prog = read_json(state(PROGRESS))
+    try:
+        uploaded = os.path.getsize(state(INCOMING))
+    except OSError:
+        uploaded = 0
+    # progress.json exists only while an unpack is running: it goes on
+    # success, and a failure turns it into a "failed" record.
+    busy = bool(prog) and prog.get("stage") not in ("failed",)
+    return {"board": board_id(), "version": running_version(),
+            "free": free_bytes(HOME), "max": MAX_UPLOAD, "uploaded": uploaded,
+            "busy": busy, "progress": prog if prog and not st else None,
+            "staged": st, "pending": bool(read_json(state(PENDING))),
+            "result": read_json(state(RESULT))}
+
+
+def cmd_begin(size):
+    if size < 0 or size > MAX_UPLOAD:
+        raise Fail("the image is too large (max %s)" % mib(MAX_UPLOAD))
+    have = free_bytes(HOME) + (os.path.getsize(state(INCOMING))
+                               if os.path.isfile(state(INCOMING)) else 0)
+    if have < size + FREE_MARGIN:
+        raise Fail("not enough space on the flash: %s free, %s needed"
+                   % (mib(have), mib(size + FREE_MARGIN)))
+    drop_partial()
+    try:
+        os.unlink(state(PENDING))
+    except OSError:
+        pass
+    fd, tmp = tempfile.mkstemp(dir=HOME, prefix=".tmp-")
+    os.close(fd)
+    os.rename(tmp, state(INCOMING))
+    sync_dir_of(state(INCOMING))
+    return {"ok": True, "size": size}
+
+
+def cmd_stage():
+    st = read_json(state(STAGED))
+    if not st:
+        raise Fail("upload and check an image first")
+    if not os.path.isdir(os.path.join(state(TREE), "rootfs")):
+        raise Fail("the checked image is gone: upload it again")
+    validate_for_this_board(state(TREE))
+    write_json_atomic(state(PENDING), {"version": st.get("version", "?"),
+                                       "sha256": st.get("sha256")})
+    return {"ok": True, "version": st.get("version")}
+
+
+def cmd_clear():
+    try:
+        os.unlink(state(PENDING))
+    except OSError:
+        pass
+    drop_partial()
+    try:
+        os.unlink(state(INCOMING))
+    except OSError:
+        pass
+    try:
+        os.unlink(state(PROGRESS))
+    except OSError:
+        pass
+    return {"ok": True}
+
+
+def cmd_install(path, sha256):
+    if not path or not os.path.isfile(path):
+        raise Fail("usage: rnsbox-sysup install <image>")
+    size = os.path.getsize(path)
+    cmd_begin(size)
+    fd, tmp = tempfile.mkstemp(dir=HOME, prefix=".tmp-")
+    try:
+        with open(path, "rb") as f, os.fdopen(fd, "wb") as o:
+            shutil.copyfileobj(f, o, CHUNK)
+            o.flush()
+            fsync_file(o.fileno())
+        os.rename(tmp, state(INCOMING))
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    out = prepare(sha256)
+    cmd_stage()
+    return out
+
+
+# ---- install ---------------------------------------------------------------
+
+
+def make_parents(target):
+    d = os.path.dirname(target)
+    if os.path.isdir(d) and not os.path.islink(d):
+        return
+    missing = []
+    while not os.path.isdir(d):
+        missing.append(d)
+        d = os.path.dirname(d)
+    while missing:
+        x = missing.pop()
+        if os.path.lexists(x):
+            os.unlink(x)
+        os.mkdir(x, 0o755)
+
+
+def replace_target(target):
+    if os.path.lexists(target):
+        if os.path.isdir(target) and not os.path.islink(target):
+            shutil.rmtree(target)
+        else:
+            os.unlink(target)
+
+
+def atomic_write(target, src, st):
+    """Temp file in the same directory, fsync, rename: old or new, whole."""
+    make_parents(target)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".sysup-")
+    try:
+        with os.fdopen(fd, "wb") as o, open(src, "rb") as i:
+            shutil.copyfileobj(i, o, CHUNK)
+            o.flush()
+            fsync_file(o.fileno())
+        try:
+            os.chown(tmp, st.st_uid, st.st_gid)   # first: chown drops setuid/setgid
+        except OSError:
+            pass
+        os.chmod(tmp, stat.S_IMODE(st.st_mode))
+        if st.st_mtime:
+            os.utime(tmp, (st.st_mtime, st.st_mtime))
+        replace_target(target)
+        os.rename(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def fat_write(target, src, st):
+    """The boot FAT is sized to its payload: a new kernel (25 MiB) has no
+    room next to the old one. Same file -> untouched; room for both -> the
+    atomic way; otherwise the old file goes first (a power cut in that
+    moment means reflashing the card, as before)."""
+    make_parents(target)
+    if is_regular(target) and same_content(target, src):
+        return
+    d = os.path.dirname(target)
+    have = os.statvfs(d)
+    if os.path.lexists(target) and have.f_bavail * have.f_bsize >= st.st_size + 1024 * 1024:
+        atomic_write(target, src, st)
+        return
+    replace_target(target)
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".sysup-")
+    try:
+        with os.fdopen(fd, "wb") as o, open(src, "rb") as i:
+            shutil.copyfileobj(i, o, CHUNK)
+            o.flush()
+            fsync_file(o.fileno())
+        os.chmod(tmp, stat.S_IMODE(st.st_mode))
+        os.rename(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_symlink(target, linkto):
+    make_parents(target)
+    tmp = tempfile.mktemp(dir=os.path.dirname(target), prefix=".sysup-")
+    try:
+        os.symlink(linkto, tmp)
+        replace_target(target)
+        os.rename(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def boot_mounted():
+    try:
+        with open(p("proc/mounts")) as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2 and parts[1] == "/boot":
+                    return parts[0]
+    except OSError:
+        pass
+    return ""
+
+
+def mount_boot():
+    if boot_mounted():
+        return True
+    if not os.path.isdir(p("boot")):
+        os.makedirs(p("boot"))
+    rc = os.system("mount /boot >/dev/null 2>&1")
+    time.sleep(1)
+    return rc == 0 and bool(boot_mounted())
+
+
+def remove_stale(paths):
+    n = 0
+    root = os.path.abspath(ROOT or "/")
+    for path in paths:
+        t = p(path)
+        try:
+            if os.path.islink(t) or os.path.isfile(t):
+                os.unlink(t)
+                n += 1
+            d = os.path.dirname(t)
+            for _ in range(4):          # drop the directories it emptied
+                if os.path.abspath(d) in (root, "/"):
+                    break
+                os.rmdir(d)
+                d = os.path.dirname(d)
+        except OSError:
+            pass
+    return n
+
+
+def install_order(mems):
+    return sorted(mems, key=lambda x: (1 if x.startswith(LAST) else 0, x))
+
+
+def copy_members(mems, paths, is_boot):
+    done = kept = 0
+    written = {}                       # staged inode -> the file written first
+    for path in paths:
+        kind, src = mems[path]
+        target = p(path)
+        st = os.lstat(src)
+        if kind == "l":
+            if os.path.islink(target) and os.readlink(target) == os.readlink(src):
+                continue
+            atomic_symlink(target, os.readlink(src))
+            done += 1
+            continue
+        key = (st.st_dev, st.st_ino)
+        if st.st_nlink > 1 and key in written:
+            make_parents(target)
+            replace_target(target)
+            os.link(written[key], target)      # a hardlink: its file came first
+            done += 1
+            continue
+        if (is_boot_config(path) if is_boot else is_config(path)) \
+                and is_regular(target) and not same_content(target, src):
+            kept += 1                         # the operator's: left alone
+            continue
+        if is_boot:
+            fat_write(target, src, st)
+        else:
+            atomic_write(target, src, st)
+        written[key] = target
+        done += 1
+    return done, kept
+
+
+def install_pending():
+    """The boot-time install. Returns the result dict."""
+    pend = read_json(state(PENDING))
+    if not pend:
+        return None
+    version = pend.get("version", "?")
+    res = {"version": version, "ok": False, "time": time.time()}
+    try:
+        log("installing %s" % version)
+        t0 = time.time()
+        mems = members()
+        if not mems:
+            raise Fail("the checked image is gone")
+        validate_for_this_board(state(TREE))
+        remove = removals(mems)
+        boot_paths = [x for x in mems if x.startswith("boot/")]
+        if boot_paths and not mount_boot():
+            raise Fail("the boot partition did not mount: nothing was changed")
+        done, kept = copy_members(mems, [x for x in install_order(mems)
+                                         if not x.startswith("boot/")], False)
+        bdone, bkept = copy_members(mems, boot_paths, True)
+        n = remove_stale(remove)
+        os.sync()
+        write_json_atomic(state(MANIFEST), {"version": version,
+                                            "files": sorted(mems)})
+        res.update({"ok": True, "updated": done, "kept": kept, "boot": bdone,
+                    "boot_kept": bkept, "removed": n,
+                    "seconds": round(time.time() - t0)})
+        log("installed %s: %d files, %d boot files, %d removed, %d configs kept"
+            % (version, done, bdone, n, kept))
+    except Fail as e:
+        res["error"] = str(e)
+        log("install failed: %s" % e)
+    except Exception as e:              # keep booting: the box must come up
+        res["error"] = "%s: %s" % (type(e).__name__, e)
+        res["partial"] = True
+        log("install failed midway: %s" % res["error"])
+    finally:
+        # The staged tree stays after a failure, so the install can be retried.
+        try:
+            os.unlink(state(PENDING))
+            sync_dir_of(state(PENDING))
+        except OSError:
+            pass
+        write_json_atomic(state(RESULT), res)
+        if res["ok"]:
+            drop_partial()
+        os.sync()
+    return res
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="rnsbox-sysup")
+    ap.add_argument("cmd", choices=["status", "begin", "prepare", "stage", "clear",
+                                    "install", "boot"])
+    ap.add_argument("--size", type=int, default=0)
+    ap.add_argument("--sha256", default="")
+    ap.add_argument("path", nargs="?")
+    a = ap.parse_args(argv)
+    try:
+        os.makedirs(HOME, 0o700, exist_ok=True)
+        lock = open(state("lock"), "a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (OSError, IOError):
+            raise Fail("another update operation is running")
+        if a.cmd == "status":
+            out = cmd_status()
+        elif a.cmd == "begin":
+            out = cmd_begin(a.size)
+        elif a.cmd == "prepare":
+            out = prepare(a.sha256)
+        elif a.cmd == "stage":
+            out = cmd_stage()
+        elif a.cmd == "clear":
+            out = cmd_clear()
+        elif a.cmd == "install":
+            out = cmd_install(a.path, a.sha256)
+        else:
+            res = install_pending()
+            return 0 if res is None or res.get("ok") else 1
+        print(json.dumps(out))
+        return 0
+    except Fail as e:
+        print(json.dumps({"error": str(e)}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

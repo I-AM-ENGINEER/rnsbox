@@ -1,0 +1,35 @@
+#!/bin/sh
+# S30pinmux — route the header pads for the saved pin assignment before any
+# service uses them (S31slip attaches SLIP right after this).
+#
+# The portal's Pins tab stores "role=route" in /etc/rnsbox/pins.conf. The pin
+# map of the board (/usr/share/rnsbox-portal/pinout/<board>.json, picked by
+# the device-tree model) says which function each pad must carry for a route;
+# `rnsbox-portal pins-apply --boot` writes the pad-mux registers through
+# /dev/mem and records the result in /run/rnsbox-pins.status. That file also
+# names the board functions switched off by the assignment (the Wi-Fi SDIO
+# bus, "wifi=off"), which S35wifi reads before it loads its driver.
+#
+# Boards whose pads are fixed by firmware (Raspberry Pi, Orange Pi R1) get the
+# status file and no register writes. A board without a pin map is a no-op.
+#
+# Commands: start (boot apply) | restart (re-apply) | status | stop (no-op).
+
+PORTAL=/usr/sbin/rnsbox-portal
+STATUS=/run/rnsbox-pins.status
+
+case "${1:-start}" in
+	start|restart)
+		[ -x "$PORTAL" ] || { echo "S30pinmux: no $PORTAL; skipping"; exit 0; }
+		printf "S30pinmux: routing the header pads: "
+		if out=$("$PORTAL" pins-apply --boot 2>&1); then
+			echo "OK"
+		else
+			echo "FAILED"
+		fi
+		[ -n "$out" ] && echo "$out" | sed 's/^/S30pinmux:   /'
+		;;
+	status) cat "$STATUS" 2>/dev/null ;;
+	stop) ;;
+	*) echo "Usage: $0 {start|restart|status|stop}" >&2; exit 1 ;;
+esac

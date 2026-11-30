@@ -5,6 +5,7 @@
 #include "sysinfo.h"
 #include "web.h"
 #include <cctype>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -40,6 +41,38 @@ bool present() {
     return found;
 }
 
+// Can the hotspot radio run WPA3 (SAE)? hostapd starts with an SAE key
+// management on a Broadcom firmware that has no SAE in AP mode (the BCM43430
+// of the Pi Zero 2 W, wl0 7.45.98): the firmware keeps beaconing, the RSN
+// element comes out wrong, clients see an 802.1X network and nothing connects
+// (2026-11-30). S35wifi makes the same check for the boot apply. A radio
+// this does not know keeps WPA3.
+bool sae_ap_ok() {
+    DIR* d = ::opendir("/sys/class/net");
+    if (!d) return true;
+    // The chip is told by its SDIO id: the device tree only says
+    // brcm,bcm4329-fmac, and the Zero 2 W reports sdio:c00v02D0dA9A6.
+    bool ok = true;
+    for (dirent* e; (e = ::readdir(d)) != nullptr; ) {
+        if (strncmp(e->d_name, "wlan", 4) != 0) continue;
+        std::string dev = std::string("/sys/class/net/") + e->d_name + "/device/";
+        char buf[PATH_MAX] = {0};
+        ssize_t n = ::readlink((dev + "driver").c_str(), buf, sizeof(buf) - 1);
+        std::string drv = n > 0 ? std::string(buf) : std::string();
+        if (drv.size() < 9 || drv.compare(drv.size() - 9, 9, "/brcmfmac") != 0) continue;
+        std::string id = util::read_file(dev + "modalias");
+        std::transform(id.begin(), id.end(), id.begin(), ::tolower);
+        if (id.find("a9a6") != std::string::npos || id.find("43430") != std::string::npos)
+            ok = false;
+    }
+    ::closedir(d);
+    return ok;
+}
+
+std::string ap_security_default() {
+    return sae_ap_ok() ? "wpa2+wpa3" : "wpa2";
+}
+
 std::map<std::string, std::string> read_conf() {
     std::map<std::string, std::string> cfg;
     for (const char* k : KEYS) cfg[k] = "";
@@ -48,7 +81,7 @@ std::map<std::string, std::string> read_conf() {
     cfg["mode"] = "off"; cfg["ap_ssid"] = ""; cfg["ap_channel"] = "6";
     cfg["ap_htmode"] = "ht20"; cfg["tx_power"] = "auto";
     cfg["sta_security"] = "wpa2"; cfg["sta_band"] = "auto";
-    cfg["ap_security"] = "wpa3"; cfg["ap_band"] = "auto";
+    cfg["ap_security"] = ap_security_default(); cfg["ap_band"] = "auto";
     cfg["ap_standard"] = "auto"; cfg["ap_width"] = "20";
     std::string data = util::read_file(CONF);
     size_t i = 0;
@@ -78,7 +111,10 @@ std::map<std::string, std::string> read_conf() {
         cfg["sta_band"] = "auto";
     if (cfg["ap_security"] != "open" && cfg["ap_security"] != "wpa2" &&
         cfg["ap_security"] != "wpa3" && cfg["ap_security"] != "wpa2+wpa3")
-        cfg["ap_security"] = "wpa3";
+        cfg["ap_security"] = ap_security_default();
+    // What S35wifi will run: a radio without SAE never gets a WPA3 mode.
+    if (!sae_ap_ok() && (cfg["ap_security"] == "wpa3" || cfg["ap_security"] == "wpa2+wpa3"))
+        cfg["ap_security"] = "wpa2";
     if (cfg["ap_band"] != "2.4" && cfg["ap_band"] != "5")
         cfg["ap_band"] = "auto";
     if (cfg["ap_standard"] != "n" && cfg["ap_standard"] != "ac" &&
@@ -132,7 +168,8 @@ bool write_conf(const std::map<std::string, std::string>& updates) {
     o += "\n# --- AP (hotspot) ---\n";
     o += "# Bridged into the LAN (br-lan): clients share 10.42.0.0/24 and its DHCP pool.\n";
     o += "# ap_psk: 8..63 chars for WPA2/WPA3; ignored when ap_security=open.\n";
-    o += "# ap_security: wpa2 | wpa3 | wpa2+wpa3 | open.\n";
+    o += "# ap_security: wpa2 | wpa3 | wpa2+wpa3 | open (WPA3 needs a radio with SAE;\n";
+    o += "#               S35wifi falls back to WPA2 without it).\n";
     o += "# ap_band: 2.4 | 5; ap_standard: auto | n | ac | ax; ap_width: 20 | 40 | 80.\n";
     o += "# ap_channel: 1..13 (2.4), 36..165 (5), or auto (ACS).\n";
     for (const char* k : {"ap_ssid", "ap_psk", "ap_security", "ap_band",
@@ -314,11 +351,16 @@ Caps caps() {
 std::string scan_json() {
     if (!present())
         return "{\"nets\":[],\"error\":\"no WiFi radio detected\"}";
-    // Scanning is allowed in every mode: the first thing a user does on a
-    // fresh box is scan, and requiring a saved STA network first left the
-    // Scan button disabled with no way to find an SSID.  The radio hops
-    // off-channel for the scan; on the full-MAC drivers the AP keeps
-    // beaconing and resumes its channel afterwards.
+    // Scanning needs STA mode. With the hotspot alone on the interface
+    // (mode=ap) the AIC8800 driver answers -EBUSY to a scan on the AP vif,
+    // and on the LicheeRV Nano it then wedged the SDIO command path
+    // ("aicwf_sdio_send_pkt fail-110" until reboot). "Add manually" still
+    // works with the radio off.
+    {
+        const std::string mode = read_conf()["mode"];
+        if (mode != "sta" && mode != "sta+ap")
+            return "{\"nets\":[],\"error\":\"STA mode is off: enable it and press Save & apply before scanning\"}";
+    }
     const char* iw = iw_path();
     if (!iw)
         return "{\"nets\":[],\"error\":\"iw is not installed on this image\"}";

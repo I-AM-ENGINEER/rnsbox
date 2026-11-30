@@ -1,0 +1,247 @@
+{
+ "id": "orangepi-r1-plus-lts",
+ "name": "Orange Pi R1 Plus LTS",
+ "soc": "Rockchip RK3328",
+ "logic": "3.3 V",
+ "match": [
+  "orange pi r1 plus lts"
+ ],
+ "images": [
+  "orangepi-r1-plus-lts"
+ ],
+ "headers": [
+  {
+   "id": "J",
+   "title": "13-pin function header",
+   "layout": "single",
+   "count": 13
+  }
+ ],
+ "pins": [
+  {
+   "id": "J1",
+   "h": "J",
+   "n": 1,
+   "name": "5V",
+   "pwr": "5v"
+  },
+  {
+   "id": "J2",
+   "h": "J",
+   "n": 2,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J3",
+   "h": "J",
+   "n": 3,
+   "name": "GPIO2_D1",
+   "alts": [
+    "I2C0 SDA (TWI0-SDA, function 1)",
+    "linux gpio 89"
+   ]
+  },
+  {
+   "id": "J4",
+   "h": "J",
+   "n": 4,
+   "name": "GPIO2_D0",
+   "alts": [
+    "I2C0 SCL (TWI0-SCK, function 1)",
+    "linux gpio 88"
+   ]
+  },
+  {
+   "id": "J5",
+   "h": "J",
+   "n": 5,
+   "name": "GPIO3_A4",
+   "alts": [
+    "UART1 TX (function 4)",
+    "linux gpio 100"
+   ]
+  },
+  {
+   "id": "J6",
+   "h": "J",
+   "n": 6,
+   "name": "GPIO3_A6",
+   "alts": [
+    "UART1 RX (function 4)",
+    "linux gpio 102"
+   ]
+  },
+  {
+   "id": "J7",
+   "h": "J",
+   "n": 7,
+   "name": "LINEOUT_R",
+   "alts": [
+    "analog audio out (RK3328 codec); unused by the image"
+   ]
+  },
+  {
+   "id": "J8",
+   "h": "J",
+   "n": 8,
+   "name": "LINEOUT_L",
+   "alts": [
+    "analog audio out (RK3328 codec); unused by the image"
+   ]
+  },
+  {
+   "id": "J9",
+   "h": "J",
+   "n": 9,
+   "name": "TV-OUT",
+   "alts": [
+    "CVBS video out; unused by the image (display_subsystem disabled)"
+   ]
+  },
+  {
+   "id": "J10",
+   "h": "J",
+   "n": 10,
+   "name": "GPIO3_C0",
+   "alts": [
+    "plain GPIO (linux gpio 112)"
+   ]
+  },
+  {
+   "id": "J11",
+   "h": "J",
+   "n": 11,
+   "name": "GPIO3_A7",
+   "alts": [
+    "UART1 CTS (function 4)",
+    "linux gpio 103"
+   ]
+  },
+  {
+   "id": "J12",
+   "h": "J",
+   "n": 12,
+   "name": "GPIO3_A5",
+   "alts": [
+    "UART1 RTS (function 4)",
+    "linux gpio 101"
+   ]
+  },
+  {
+   "id": "J13",
+   "h": "J",
+   "n": 13,
+   "name": "GPIO2_A2",
+   "alts": [
+    "IR-RX (vendor marking; also PWM3 input, function 1)",
+    "linux gpio 66"
+   ]
+  }
+ ],
+ "buses": {
+  "uart1": {
+   "kind": "uart",
+   "dev": "ttyS1",
+   "title": "UART1",
+   "routes": [
+    {
+     "id": "uart1.0",
+     "label": "GPIO3_A4 TX / GPIO3_A6 RX (pins 5 / 6)",
+     "sig": {
+      "TX": "J5",
+      "RX": "J6"
+     }
+    }
+   ],
+   "baud": 2000000,
+   "note": "CTS/RTS would take pins 11/12 (GPIO3_A7/GPIO3_A5); left as GPIO."
+  },
+  "i2c0": {
+   "kind": "i2c",
+   "dev": "i2c-0",
+   "title": "I2C0",
+   "routes": [
+    {
+     "id": "i2c0.0",
+     "label": "GPIO2_D0 SCL / GPIO2_D1 SDA (pins 4 / 3)",
+     "sig": {
+      "SCL": "J4",
+      "SDA": "J3"
+     }
+    }
+   ],
+   "khz": 100
+  }
+ },
+ "claims": [],
+ "defaults": {
+  "halow": "uart1.0",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "The board has no 26-pin GPIO header: the expansion header is the 13-pin function interface, unpopulated by default, along one board edge.",
+  "The pads are fixed: each route always uses the pins listed, so choosing a role only decides which controller gets it.",
+  "The header UART/I2C controllers are enabled by the RNSBox device-tree patch; the stock mainline DTS leaves both disabled. UART1 carries CTS/RTS on header pins 11/12 (enabled by the same patch).",
+  "There is no SPI route on this board: the only SPI controller (SPI0) is wired to the onboard 16 MB NOR flash, which the DTS already enables. The vendor 13-pin table lists no SPI pin.",
+  "The console is UART2 at 1500000 8N1 on the 3 soldered pads next to the Type-C socket (TX, RX, GND as silkscreened). They carry nothing else and are not on the drawing.",
+  "WAN = the RJ45 jack next to the YT8531C PHY chip (eth0, GMAC2IO); LAN = the jack next to the RTL8153B chip (eth1, USB3). OpenWrt's device page assigns the same roles.",
+  "The UART bus clock supports 2 Mbaud by the RK3328 clock design (frac divider from the 480 MHz parent); the 1.5 Mbaud console rate is the vendor's choice, not a controller limit. Not measured on hardware.",
+  "The status LED is the red one next to the RJ45 jacks; the WAN/LAN jack LEDs are the two green ones."
+ ],
+ "led": {
+  "title": "Status LED",
+  "label": "Status LED",
+  "default": "heartbeat",
+  "sysfs": [
+   "red:status"
+  ]
+ },
+ "drawing": {
+  "crop": true,
+  "w": 64,
+  "h": 460,
+  "mask": "#15729f",
+  "size": "56 x 57 mm",
+  "pieces": [
+   [
+    0,
+    0,
+    64,
+    460
+   ]
+  ],
+  "parts": [
+   {
+    "t": "hole",
+    "at": [
+     28.6,
+     31.4
+    ],
+    "w": 28,
+    "ring": 50
+   }
+  ],
+  "headers": {
+   "J": {
+    "at": [
+     11.8,
+     127.2
+    ],
+    "step": [
+     0,
+     25.4
+    ],
+    "count": 13,
+    "tags": "left",
+    "pad": 8
+   }
+  }
+ },
+ "overlays": [
+  "orangepi-r1-plus-lts"
+ ]
+}

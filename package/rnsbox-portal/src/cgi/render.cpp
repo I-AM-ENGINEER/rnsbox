@@ -1,5 +1,6 @@
 // render.cpp — see render.h.
 #include "render.h"
+#include "pinout.h"
 #include "web.h"
 #include "session.h"
 #include "sysinfo.h"
@@ -137,7 +138,7 @@ std::string layout(const http::Request& req, http::Response& res,
         {"__CSSV__",     asset_version()},
     };
     // Active-nav: exactly one id gets "active", the rest collapse to "".
-    static const char* ids[] = {"dashboard", "network", "wifi", "reticulum", "rnode", "map", "flasher", "console", "nomadnet", "manual", "updates", "echobot", "settings", "donate", "access"};
+    static const char* ids[] = {"dashboard", "network", "wifi", "reticulum", "rnode", "map", "flasher", "console", "nomadnet", "manual", "updates", "echobot", "settings", "donate", "access", "pins"};
     for (const char* id : ids)
         kv.push_back({std::string("__ACT_") + id + "__",
                       (active && std::string(active) == id) ? "active" : ""});
@@ -154,8 +155,18 @@ std::string layout(const http::Request& req, http::Response& res,
                   "\">Manual</a>"});
     // WiFi and the browser console are router features: on Windows there is
     // no radio and no PTY broker, so their tabs are left out of the nav (the
-    // routes answer 503 if something still links to them).
-    std::string nav_wifi, nav_console, nav_map, nav_flasher;
+    // routes answer 503 if something still links to them). The Pins tab
+    // belongs to the boards with a pin map: on Windows only the board
+    // simulator (win/simulate.cpp) plays one, and it says so through
+    // RNSBOX_BOARD.
+    std::string nav_wifi, nav_console, nav_map, nav_flasher, nav_pins;
+#ifdef _WIN32
+    if (pinout::simulated())
+#endif
+    {
+        nav_pins = "<a href=\"" + esc(web::base()) + "/pins\" class=\"" +
+                   std::string((active && std::string(active) == "pins") ? "active" : "") + "\">Pins</a>";
+    }
 #ifndef _WIN32
     nav_wifi = "<a href=\"" + esc(web::base()) + "/wifi\" class=\"" +
                std::string((active && std::string(active) == "wifi") ? "active" : "") + "\">WiFi</a>";
@@ -174,6 +185,7 @@ std::string layout(const http::Request& req, http::Response& res,
     kv.push_back({"__NAV_CONSOLE__", nav_console});
     kv.push_back({"__NAV_MAP__", nav_map});
     kv.push_back({"__NAV_FLASHER__", nav_flasher});
+    kv.push_back({"__NAV_PINS__", nav_pins});
     kv.push_back({"__FLASH__", take_flash(req, res)});
     kv.push_back({"__CONTENT__", content});
     return fill(page_file("base"), kv);

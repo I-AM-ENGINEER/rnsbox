@@ -25,7 +25,10 @@ constexpr const char* AUTH_FILE    = "/etc/rnsbox/auth.json";
 // Persistent storage: a reboot must not log the operator out. The home box is
 // not a high-value target and the password prompt every day is worse than a
 // long-lived token; a password change still revokes it (revoke_all).
-constexpr const char* SESSION_FILE = "/var/lib/rnsbox/portal.session";
+// /var/lib/rnsbox/portal.session, or the absolute path RNSBOX_SESSION_FILE
+// names: the Windows board simulator gives every board it runs the same file,
+// so one login is a login on all of them.
+const char* session_file();
 constexpr const char* COOKIE_NAME  = "rnsbox_session";
 // Browser-side cookie age only (10 years). The stored token itself never
 // expires; revoke_all() on a password change is the explicit invalidation.

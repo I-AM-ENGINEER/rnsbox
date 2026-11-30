@@ -496,6 +496,9 @@ static std::string wifi_card_html(const std::string& base, const sysinfo::Networ
         std::string tx = sta_if->tx.empty() ? std::string("0") : E(sta_if->tx);
         sta_rxtx = rx + " / " + tx;
     }
+    // The uplink card is not shown when the uplink is the station itself,
+    // so the station card carries the DNS too.
+    std::string sta_dns = (st.sta.connected && !net.dns.empty()) ? join_esc(net.dns) : std::string("—");
 
     std::string ap_state;
     if (!ap_on) {
@@ -530,6 +533,7 @@ static std::string wifi_card_html(const std::string& base, const sysinfo::Networ
            "    <tr><th>Address</th><td id=\"d-wifi-sta-addr\">" + sta_addr + "</td></tr>\n"
            "    <tr><th>Gateway</th><td id=\"d-wifi-sta-gw\">" + sta_gw + "</td></tr>\n"
            "    <tr><th>MAC</th><td id=\"d-wifi-sta-mac\">" + sta_mac + "</td></tr>\n"
+           "    <tr><th>DNS</th><td id=\"d-wifi-sta-dns\">" + sta_dns + "</td></tr>\n"
            "    <tr><th>RX / TX</th><td id=\"d-wifi-sta-rxtx\">" + sta_rxtx + "</td></tr>\n"
            "  </table>\n" +
            "  <p class=\"cardfoot\"><a class=\"btn\" href=\"" + base + "/wifi#sta\">Manage &rarr;</a></p>\n"
@@ -613,7 +617,10 @@ void dashboard_page(const Request& req, Response& res) {
           spct >= 90 ? "crit" : spct >= 75 ? "warn" : "ok");
 
     // WAN card
-    h = R(std::move(h), "__WAN_CARD_HIDDEN__", wan_ifc.empty() ? " hidden" : "");
+    // WiFi as the uplink has its own card (WiFi STA): no second card for it.
+    bool uplink_is_sta = wan_ifc == wifi::STA_IF;
+    h = R(std::move(h), "__WAN_CARD_HIDDEN__",
+          (wan_ifc.empty() || uplink_is_sta) ? " hidden" : "");
     h = R(std::move(h), "__WAN__", E(sysinfo::wan_label(wan.interface, net)));
     h = R(std::move(h), "__WAN_STATE__", state_badge(wif));
     h = R(std::move(h), "__WAN_ADDR__", (wif && !wif->addrs.empty()) ? join_esc(wif->addrs) : "(none)");
@@ -792,6 +799,7 @@ void dashboard_data(const Request& req, Response& res) {
             : std::string("null"));
     J += ",\"destinations\":" + (rcounts.paths >= 0 ? std::to_string(rcounts.paths) : std::string("null"));
     J += "},";
+    J += "\"uplink_is_sta\":" + std::string(sysinfo::wan_display_iface(wan.interface, net) == wifi::STA_IF ? "true" : "false") + ",";
     J += "\"wan_label\":\"" + JE(sysinfo::wan_label(wan.interface, net)) + "\",";
     J += "\"wan_if\":" + iface_json(wif) + ",";
     J += "\"lan_if\":" + iface_json(lif) + ",";

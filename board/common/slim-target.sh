@@ -48,6 +48,21 @@ fi
 # pieces that must react to TARGET_DIR contents (or land at two paths, like
 # zshrc) are still installed from this script.
 COMMON_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+
+# ---- manual system update --------------------------------------------------
+# rnsbox-sysup installs an uploaded SD image of this board on the next boot
+# (Settings -> System update). Every board flow gets it, so no defconfig
+# lists a package: the installer, its boot hook, and the board id the image
+# must carry too (RNSBOX_BOARD is exported by build.sh).
+if [ -n "${RNSBOX_BOARD:-}" ]; then
+	install -D -m 0755 "$COMMON_DIR/sysup/rnsbox-sysup" "$T/usr/sbin/rnsbox-sysup"
+	install -D -m 0755 "$COMMON_DIR/sysup/S03sysup" "$T/etc/init.d/S03sysup"
+	printf '%s\n' "$RNSBOX_BOARD" > "$T/etc/rnsbox/board.id"
+	[ -e "$T/etc/rnsbox/image.ver" ] || \
+		printf '%s\n' "${RNSBOX_BUILD_VER:-dev-unknown}" > "$T/etc/rnsbox/image.ver"
+	mkdir -p "$T/var/lib/rnsbox-sysup"
+fi
+
 # Privilege escalation for the operator account. SSH and the browser Console
 # log in as admin while root is locked, so sudo is the only path to root.
 # Overwrite the sudo package's default /etc/sudoers with the appliance policy;

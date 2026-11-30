@@ -1,0 +1,756 @@
+{
+ "id": "licheerv-nano",
+ "name": "Sipeed LicheeRV Nano",
+ "soc": "Sophgo SG2002",
+ "logic": "3.3 V",
+ "match": [
+  "licheerv nano"
+ ],
+ "images": [
+  "sg2002-licheerv-nano-rv64",
+  "sg2002-licheerv-nano-arm64"
+ ],
+ "headers": [
+  {
+   "id": "L",
+   "title": "Left header",
+   "layout": "single",
+   "count": 14
+  },
+  {
+   "id": "R",
+   "title": "Right header",
+   "layout": "single",
+   "count": 14
+  }
+ ],
+ "mux": "0x03001000",
+ "pins": [
+  {
+   "id": "L1",
+   "h": "L",
+   "n": 1,
+   "name": "A17",
+   "pad": "UART0_RX",
+   "off": 68,
+   "fns": {
+    "UART0_RX": 0,
+    "PWM5": 2,
+    "GPIOA17": 3,
+    "UART1_RX": 4
+   },
+   "boot": 0,
+   "use": "Console RX (UART0)",
+   "brief": "Console RX"
+  },
+  {
+   "id": "L2",
+   "h": "L",
+   "n": 2,
+   "name": "A16",
+   "pad": "UART0_TX",
+   "off": 64,
+   "fns": {
+    "UART0_TX": 0,
+    "PWM4": 2,
+    "GPIOA16": 3,
+    "UART1_TX": 4
+   },
+   "boot": 0,
+   "use": "Console TX (UART0)",
+   "brief": "Console TX"
+  },
+  {
+   "id": "L3",
+   "h": "L",
+   "n": 3,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "L4",
+   "h": "L",
+   "n": 4,
+   "name": "A15",
+   "pad": "SPK_EN",
+   "off": 60,
+   "fns": {
+    "SPK_EN": 0,
+    "GPIOA15": 3
+   },
+   "use": "GPIO",
+   "note": "The vendor image drives a bit-banged I2C bus here; free GPIO in RNSBox.",
+   "brief": "GPIO"
+  },
+  {
+   "id": "L5",
+   "h": "L",
+   "n": 5,
+   "name": "VOP",
+   "other": "LCD / display output",
+   "brief": "LCD output"
+  },
+  {
+   "id": "L6",
+   "h": "L",
+   "n": 6,
+   "name": "VON",
+   "other": "LCD / display output",
+   "brief": "LCD output"
+  },
+  {
+   "id": "L7",
+   "h": "L",
+   "n": 7,
+   "name": "A24",
+   "pad": "EMMC_DAT1",
+   "off": 96,
+   "fns": {
+    "EMMC_DAT1": 0,
+    "SPINOR_CS": 1,
+    "SPINAND_CS": 2,
+    "GPIOA24": 3
+   },
+   "use": "GPIO only",
+   "brief": "GPIO"
+  },
+  {
+   "id": "L8",
+   "h": "L",
+   "n": 8,
+   "name": "A23",
+   "pad": "EMMC_CMD",
+   "off": 92,
+   "fns": {
+    "EMMC_CMD": 0,
+    "SPINOR_MISO": 1,
+    "SPINAND_MISO": 2,
+    "GPIOA23": 3
+   },
+   "use": "GPIO only",
+   "brief": "GPIO"
+  },
+  {
+   "id": "L9",
+   "h": "L",
+   "n": 9,
+   "name": "A27",
+   "pad": "EMMC_DAT3",
+   "off": 88,
+   "fns": {
+    "EMMC_DAT3": 0,
+    "SPINOR_WP": 1,
+    "SPINAND_WP": 2,
+    "GPIOA27": 3
+   },
+   "use": "GPIO only",
+   "brief": "GPIO"
+  },
+  {
+   "id": "L10",
+   "h": "L",
+   "n": 10,
+   "name": "A25",
+   "pad": "EMMC_DAT0",
+   "off": 84,
+   "fns": {
+    "EMMC_DAT0": 0,
+    "SPINOR_MOSI": 1,
+    "SPINAND_MOSI": 2,
+    "GPIOA25": 3
+   },
+   "use": "GPIO only",
+   "brief": "GPIO"
+  },
+  {
+   "id": "L11",
+   "h": "L",
+   "n": 11,
+   "name": "A22",
+   "pad": "EMMC_CLK",
+   "off": 80,
+   "fns": {
+    "EMMC_CLK": 0,
+    "SPINOR_SCK": 1,
+    "SPINAND_CLK": 2,
+    "GPIOA22": 3
+   },
+   "use": "GPIO only",
+   "brief": "GPIO"
+  },
+  {
+   "id": "L12",
+   "h": "L",
+   "n": 12,
+   "name": "A26",
+   "pad": "EMMC_DAT2",
+   "off": 76,
+   "fns": {
+    "EMMC_DAT2": 0,
+    "SPINOR_HOLD": 1,
+    "SPINAND_HOLD": 2,
+    "GPIOA26": 3
+   },
+   "use": "Wi-Fi module power/reset (WL_REG_ON)",
+   "brief": "Wi-Fi power"
+  },
+  {
+   "id": "L13",
+   "h": "L",
+   "n": 13,
+   "name": "VSYS 5V",
+   "note": "The board's 5 V system rail, behind the power input: everything on the board runs from it. Feeding 5 V here powers the board; it can also supply a small load when the board is powered another way.",
+   "pwr": "5v"
+  },
+  {
+   "id": "L14",
+   "h": "L",
+   "n": 14,
+   "name": "VBUS 5V",
+   "note": "The 5 V line of the USB port itself. Live whenever USB power is connected, and feeding 5 V here powers the board the same way the USB port does.",
+   "pwr": "5v"
+  },
+  {
+   "id": "R1",
+   "h": "R",
+   "n": 1,
+   "name": "A19",
+   "pad": "JTAG_CPU_TMS",
+   "off": 100,
+   "fns": {
+    "JTAG": 0,
+    "PWM7": 2,
+    "GPIOA19": 3,
+    "UART1_RTS": 4,
+    "UART1_TX": 6
+   },
+   "boot": 0
+  },
+  {
+   "id": "R2",
+   "h": "R",
+   "n": 2,
+   "name": "A18",
+   "pad": "JTAG_CPU_TCK",
+   "off": 104,
+   "fns": {
+    "JTAG": 0,
+    "PWM6": 2,
+    "GPIOA18": 3,
+    "UART1_CTS": 4,
+    "UART1_RX": 6
+   },
+   "boot": 0
+  },
+  {
+   "id": "R3",
+   "h": "R",
+   "n": 3,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "R4",
+   "h": "R",
+   "n": 4,
+   "name": "A29",
+   "pad": "IIC0_SDA",
+   "off": 116,
+   "fns": {
+    "I2C0_SDA": 0,
+    "UART1_RX": 1,
+    "UART2_RX": 2,
+    "GPIOA29": 3
+   },
+   "boot": 0
+  },
+  {
+   "id": "R5",
+   "h": "R",
+   "n": 5,
+   "name": "B3",
+   "pad": "ADC1",
+   "off": 248,
+   "fns": {
+    "ADC1": 0,
+    "GPIOB3": 3
+   },
+   "boot": 0,
+   "use": "ADC input (1.8 V max)",
+   "brief": "ADC 1.8 V max"
+  },
+  {
+   "id": "R6",
+   "h": "R",
+   "n": 6,
+   "name": "A28",
+   "pad": "IIC0_SCL",
+   "off": 112,
+   "fns": {
+    "I2C0_SCL": 0,
+    "UART1_TX": 1,
+    "UART2_TX": 2,
+    "GPIOA28": 3
+   },
+   "boot": 0
+  },
+  {
+   "id": "R7",
+   "h": "R",
+   "n": 7,
+   "name": "P18",
+   "pad": "SD1_D3",
+   "off": 208,
+   "fns": {
+    "SDIO1_D3": 0,
+    "SPI2_CS": 1,
+    "I2C1_SCL": 2,
+    "PWR_GPIO18": 3,
+    "UART3_CTS": 5
+   },
+   "boot": 0,
+   "use": "Wi-Fi (SDIO1 D3)",
+   "brief": "Wi-Fi"
+  },
+  {
+   "id": "R8",
+   "h": "R",
+   "n": 8,
+   "name": "P19",
+   "pad": "SD1_D2",
+   "off": 212,
+   "fns": {
+    "SDIO1_D2": 0,
+    "I2C1_SCL": 1,
+    "UART2_TX": 2,
+    "PWR_GPIO19": 3,
+    "UART3_TX": 5
+   },
+   "boot": 0,
+   "use": "Wi-Fi (SDIO1 D2)",
+   "brief": "Wi-Fi"
+  },
+  {
+   "id": "R9",
+   "h": "R",
+   "n": 9,
+   "name": "P21",
+   "pad": "SD1_D0",
+   "off": 220,
+   "fns": {
+    "SDIO1_D0": 0,
+    "SPI2_MISO": 1,
+    "I2C1_SDA": 2,
+    "PWR_GPIO21": 3,
+    "UART3_RTS": 5
+   },
+   "boot": 0,
+   "use": "Wi-Fi (SDIO1 D0)",
+   "brief": "Wi-Fi"
+  },
+  {
+   "id": "R10",
+   "h": "R",
+   "n": 10,
+   "name": "P22",
+   "pad": "SD1_CMD",
+   "off": 224,
+   "fns": {
+    "SDIO1_CMD": 0,
+    "SPI2_MOSI": 1,
+    "I2C3_SCL": 2,
+    "PWR_GPIO22": 3
+   },
+   "boot": 0,
+   "use": "Wi-Fi (SDIO1 CMD)",
+   "brief": "Wi-Fi"
+  },
+  {
+   "id": "R11",
+   "h": "R",
+   "n": 11,
+   "name": "P23",
+   "pad": "SD1_CLK",
+   "off": 228,
+   "fns": {
+    "SDIO1_CLK": 0,
+    "SPI2_SCK": 1,
+    "I2C3_SDA": 2,
+    "PWR_GPIO23": 3
+   },
+   "boot": 0,
+   "use": "Wi-Fi (SDIO1 CLK)",
+   "brief": "Wi-Fi"
+  },
+  {
+   "id": "R12",
+   "h": "R",
+   "n": 12,
+   "name": "P20",
+   "pad": "SD1_D1",
+   "off": 216,
+   "fns": {
+    "SDIO1_D1": 0,
+    "I2C1_SDA": 1,
+    "UART2_RX": 2,
+    "PWR_GPIO20": 3,
+    "UART3_RX": 5
+   },
+   "boot": 0,
+   "use": "Wi-Fi (SDIO1 D1)",
+   "brief": "Wi-Fi"
+  },
+  {
+   "id": "R13",
+   "h": "R",
+   "n": 13,
+   "name": "A14",
+   "pad": "SD0_PWR_EN",
+   "off": 56,
+   "fns": {
+    "SD0_PWR_EN": 0,
+    "GPIOA14": 3
+   },
+   "boot": 3,
+   "use": "Blue user LED",
+   "brief": "user LED"
+  },
+  {
+   "id": "R14",
+   "h": "R",
+   "n": 14,
+   "name": "3V3",
+   "pwr": "3v3"
+  }
+ ],
+ "buses": {
+  "uart1": {
+   "kind": "uart",
+   "dev": "ttyS1",
+   "title": "UART1",
+   "routes": [
+    {
+     "id": "uart1.0",
+     "label": "A19 TX / A18 RX",
+     "sig": {
+      "TX": "R1",
+      "RX": "R2"
+     },
+     "mux": {
+      "R1": 6,
+      "R2": 6
+     }
+    },
+    {
+     "id": "uart1.1",
+     "label": "A28 TX / A29 RX",
+     "sig": {
+      "TX": "R6",
+      "RX": "R4"
+     },
+     "mux": {
+      "R6": 1,
+      "R4": 1
+     }
+    }
+   ],
+   "baud": 2000000
+  },
+  "uart2": {
+   "kind": "uart",
+   "dev": "ttyS2",
+   "title": "UART2",
+   "routes": [
+    {
+     "id": "uart2.0",
+     "label": "A28 TX / A29 RX",
+     "sig": {
+      "TX": "R6",
+      "RX": "R4"
+     },
+     "mux": {
+      "R6": 2,
+      "R4": 2
+     }
+    }
+   ],
+   "baud": 2000000
+  },
+  "uart3": {
+   "kind": "uart",
+   "dev": "ttyS3",
+   "title": "UART3",
+   "routes": [
+    {
+     "id": "uart3.0",
+     "label": "P19 TX / P20 RX",
+     "sig": {
+      "TX": "R8",
+      "RX": "R12"
+     },
+     "mux": {
+      "R8": 5,
+      "R12": 5
+     }
+    }
+   ],
+   "baud": 115200,
+   "note": "Shares the SD1 pads with the Wi-Fi module."
+  },
+  "i2c0": {
+   "kind": "i2c",
+   "dev": "i2c-0",
+   "title": "I2C0",
+   "routes": [
+    {
+     "id": "i2c0.0",
+     "label": "A28 SCL / A29 SDA",
+     "sig": {
+      "SCL": "R6",
+      "SDA": "R4"
+     },
+     "mux": {
+      "R6": 0,
+      "R4": 0
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c1": {
+   "kind": "i2c",
+   "dev": "i2c-1",
+   "title": "I2C1",
+   "routes": [
+    {
+     "id": "i2c1.0",
+     "label": "P18 SCL / P21 SDA",
+     "sig": {
+      "SCL": "R7",
+      "SDA": "R9"
+     },
+     "mux": {
+      "R7": 2,
+      "R9": 2
+     }
+    },
+    {
+     "id": "i2c1.1",
+     "label": "P19 SCL / P20 SDA",
+     "sig": {
+      "SCL": "R8",
+      "SDA": "R12"
+     },
+     "mux": {
+      "R8": 1,
+      "R12": 1
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c3": {
+   "kind": "i2c",
+   "dev": "i2c-3",
+   "title": "I2C3",
+   "routes": [
+    {
+     "id": "i2c3.0",
+     "label": "P22 SCL / P23 SDA",
+     "sig": {
+      "SCL": "R10",
+      "SDA": "R11"
+     },
+     "mux": {
+      "R10": 2,
+      "R11": 2
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "spi2": {
+   "kind": "spi",
+   "dev": "spidev2.0",
+   "title": "SPI2",
+   "routes": [
+    {
+     "id": "spi2.0",
+     "label": "P23 SCK / P22 MOSI / P21 MISO / P18 CS",
+     "sig": {
+      "SCK": "R11",
+      "MOSI": "R10",
+      "MISO": "R9",
+      "CS": "R7"
+     },
+     "mux": {
+      "R11": 1,
+      "R10": 1,
+      "R9": 1,
+      "R7": 1
+     }
+    }
+   ],
+   "hz": 10000000
+  }
+ },
+ "claims": [
+  {
+   "id": "console",
+   "label": "Console UART0",
+   "pins": [
+    "L1",
+    "L2"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "wifi",
+   "label": "Wi-Fi module (SDIO1)",
+   "pins": [
+    "R7",
+    "R8",
+    "R9",
+    "R10",
+    "R11",
+    "R12"
+   ],
+   "reboot": true
+  },
+  {
+   "id": "wlan_pwr",
+   "label": "Wi-Fi WL_REG_ON",
+   "pins": [
+    "L12"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "led",
+   "label": "Blue user LED",
+   "pins": [
+    "R13"
+   ]
+  }
+ ],
+ "defaults": {
+  "halow": "uart1.0",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "A22-A25 are wired to the flash controller (the \"SPI1\" on Sipeed's pinout): eMMC, SPI NOR or SPI NAND lines, never a generic SPI master. Linux has no driver for that controller on SG2002, and a flash-command engine cannot do the byte transfers a LoRa chip needs. Use them as GPIO.",
+  "SPI2 is the only generic SPI master on the header, and its pads are the on-board Wi-Fi's SDIO bus: routing anything to P18-P23 turns Wi-Fi off until the assignment is released (applied at the next boot).",
+  "Without touching the Wi-Fi pads the board offers two independent UARTs: UART1 on A19/A18 and UART2 on A28/A29 - enough for the HaLow modem and an RNode at the same time.",
+  "RNode over UART speaks KISS at 115200 8N1 on any serial port; select the RNode role and the port is written into the RNode config."
+ ],
+ "led": {
+  "title": "Blue user LED",
+  "label": "User LED",
+  "default": "heartbeat",
+  "pin": "R13",
+  "mux": {
+   "addr": "0x03001038",
+   "val": 3
+  },
+  "gpio": {
+   "data_addr": "0x03020000",
+   "oe_addr": "0x03020004",
+   "bit": 14,
+   "oe_output_value": 1
+  }
+ },
+ "drawing": {
+  "w": 229,
+  "h": 356,
+  "r": 3,
+  "mask": "#0d0e10",
+  "size": "22.86 × 35.56 mm",
+  "parts": [
+   {
+    "t": "eth",
+    "at": [
+     114.6,
+     82.5
+    ],
+    "w": 165.6,
+    "h": 157,
+    "out": "t",
+    "label": "Ethernet"
+   },
+   {
+    "t": "btn",
+    "at": [
+     48,
+     317
+    ],
+    "w": 36,
+    "h": 40,
+    "label": "Reset key"
+   },
+   {
+    "t": "btn",
+    "at": [
+     181,
+     317
+    ],
+    "w": 36,
+    "h": 40,
+    "label": "User key"
+   },
+   {
+    "t": "usbc",
+    "at": [
+     115,
+     326
+    ],
+    "w": 89,
+    "h": 62,
+    "out": "b",
+    "label": "USB-C"
+   }
+  ],
+  "headers": {
+   "L": {
+    "at": [
+     0,
+     15
+    ],
+    "step": [
+     0,
+     25.4
+    ],
+    "tags": "left",
+    "edge": {
+     "len": 12.9,
+     "pw": 12.2,
+     "hole": 4.45,
+     "cast": 4.6
+    }
+   },
+   "R": {
+    "at": [
+     229,
+     15
+    ],
+    "step": [
+     0,
+     25.4
+    ],
+    "tags": "right",
+    "edge": {
+     "len": 12.9,
+     "pw": 12.2,
+     "hole": 4.45,
+     "cast": 4.6
+    }
+   }
+  }
+ },
+ "overlays": [
+  "sg2000",
+  "sg2002"
+ ]
+}

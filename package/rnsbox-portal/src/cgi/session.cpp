@@ -173,6 +173,16 @@ bool default_password_active() {
     return v == 1;
 }
 
+const char* session_file() {
+    // Read once: the front end sets the hook before its first request. A
+    // Windows path passes map_path unchanged.
+    static const std::string f = [] {
+        const char* e = getenv("RNSBOX_SESSION_FILE");
+        return (e && *e) ? std::string(e) : std::string("/var/lib/rnsbox/portal.session");
+    }();
+    return f.c_str();
+}
+
 bool set_password(const std::string& user, const std::string& newpass) {
     if (!valid_username(user) || newpass.empty() || newpass.size() > 512) return false;
     auto m = parse_auth(util::read_file(AUTH_FILE));
@@ -188,7 +198,7 @@ void revoke_all() {
     // All tokens live in one file: unlinking it ends every live session.
     // Called after a password change, so a session issued under the old
     // password cannot outlive it.
-    ::unlink(SESSION_FILE);
+    ::unlink(session_file());
 }
 
 // ---- session token file: one "user<TAB>token" line per login ----
@@ -205,8 +215,8 @@ static bool append_session(const std::string& user, const std::string& token) {
     ::mkdir("/var/lib/rnsbox", 0700);   // EEXIST is fine
     // Bound the file: compact to the last 31 live tokens past 64 KiB.
     struct stat st;
-    if (::stat(SESSION_FILE, &st) == 0 && st.st_size > 64 * 1024) {
-        std::string body = util::read_file(SESSION_FILE, 512 * 1024);
+    if (::stat(session_file(), &st) == 0 && st.st_size > 64 * 1024) {
+        std::string body = util::read_file(session_file(), 512 * 1024);
         std::vector<std::string> keep;
         size_t p = 0;
         while (p < body.size()) {
@@ -219,9 +229,9 @@ static bool append_session(const std::string& user, const std::string& token) {
         std::string out;
         size_t from = keep.size() > 31 ? keep.size() - 31 : 0;
         for (size_t i = from; i < keep.size(); ++i) out += keep[i] + "\n";
-        util::write_file_atomic(SESSION_FILE, out, 0600);
+        util::write_file_atomic(session_file(), out, 0600);
     }
-    int fd = ::open(SESSION_FILE, O_WRONLY | O_APPEND | O_CREAT, 0600);
+    int fd = ::open(session_file(), O_WRONLY | O_APPEND | O_CREAT, 0600);
     if (fd < 0) return false;
     std::string line = user + "\t" + token + "\n";
     size_t off = 0;
@@ -243,7 +253,7 @@ std::string start(const std::string& user) {
 std::string clear(const std::string& cookie_token) {
     // Remove only the caller's token; every other browser stays logged in.
     if (!cookie_token.empty()) {
-        std::string body = util::read_file(SESSION_FILE, 512 * 1024);
+        std::string body = util::read_file(session_file(), 512 * 1024);
         std::string out;
         bool removed = false;
         size_t p = 0;
@@ -261,8 +271,8 @@ std::string clear(const std::string& cookie_token) {
             p = e + 1;
         }
         if (removed) {
-            if (out.empty()) ::unlink(SESSION_FILE);
-            else util::write_file_atomic(SESSION_FILE, out, 0600);
+            if (out.empty()) ::unlink(session_file());
+            else util::write_file_atomic(session_file(), out, 0600);
         }
     }
     return cookie("", 0);
@@ -271,7 +281,7 @@ std::string clear(const std::string& cookie_token) {
 Info check(const std::string& cookie_token) {
     Info info;
     if (cookie_token.empty()) return info;
-    std::string body = util::read_file(SESSION_FILE, 512 * 1024);
+    std::string body = util::read_file(session_file(), 512 * 1024);
     size_t p = 0;
     while (p < body.size()) {
         size_t e = body.find('\n', p);

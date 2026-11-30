@@ -122,6 +122,18 @@ define RNSBOX_PORTAL_INSTALL_TARGET_CMDS
 	# S07usbmode — USB role (device|host) from /etc/rnsbox/usb.conf; sorts
 	# before the gadget scripts on every board (S08usbdev CVITEK, S10usbdev Pi).
 	$(INSTALL) -D -m 0755 $(@D)/cgi/helpers/usbmode $(TARGET_DIR)/etc/init.d/S07usbmode
+	# Pin maps for the Pins tab: one JSON file per physical board, read by the
+	# page, by Settings -> UART and by `rnsbox-portal pins-apply` alike.
+	mkdir -p $(TARGET_DIR)/usr/share/rnsbox-portal/pinout
+	$(INSTALL) -m 0644 $(@D)/pinout/*.json $(TARGET_DIR)/usr/share/rnsbox-portal/pinout/
+	# S30pinmux — route the header pads for the saved assignment; sorts before
+	# S31slip, so the SLIP port is on its pins when ldattach runs.
+	$(INSTALL) -D -m 0755 $(@D)/cgi/helpers/pinmux $(TARGET_DIR)/etc/init.d/S30pinmux
+	# The user LED of a board that has one: after /etc/rnsbox/led.conf (the
+	# Pins tab writes it). Sorts after S30pinmux; led.py reads the LED's
+	# description from the board's pin map.
+	$(INSTALL) -D -m 0755 $(@D)/cgi/helpers/led.py $(TARGET_DIR)/usr/lib/rnsbox/led.py
+	$(INSTALL) -D -m 0755 $(@D)/cgi/helpers/S33led $(TARGET_DIR)/etc/init.d/S33led
 endef
 
 $(eval $(generic-package))

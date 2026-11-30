@@ -78,6 +78,11 @@ static const char* const POST_ONLY[] = {
     "/settings/ntp/restart",
     "/settings/rnstime",
     "/settings/rnstime/sync",
+    "/settings/sysup/begin",
+    "/settings/sysup/chunk",
+    "/settings/sysup/prepare",
+    "/settings/sysup/install",
+    "/settings/sysup/clear",
     "/settings/ssh",
     "/settings/usb",
     "/settings/uart",
@@ -93,6 +98,7 @@ static const char* const POST_ONLY[] = {
     "/console/resize",
     "/nomadnet/input",
     "/nomadnet/resize",
+    "/pins/apply",
 };
 
 static bool is_post_only(const std::string& p) {
@@ -278,6 +284,8 @@ static void r_logout(const http::Request& req, http::Response& res) {
 
 namespace dispatch {
 
+Extra extra = nullptr;
+
 // Returns after filling `res`. Never writes to the wire: the caller owns the
 // transport (CGI stdout, or the Windows socket).
 void handle(const http::Request& req, http::Response& res) {
@@ -400,6 +408,8 @@ void handle(const http::Request& req, http::Response& res) {
         return;
     }
 
+    if (extra && extra(req, res)) return;
+
     if      (p == "/login")                      r_login(req, res);
     else if (p == "/logout")                     r_logout(req, res);
     else if (p == "/")                           routes::dashboard_page(req, res);
@@ -509,9 +519,20 @@ void handle(const http::Request& req, http::Response& res) {
     else if (p == "/settings/ntp/restart")       routes::ntp_restart(req, res);
     else if (p == "/settings/rnstime")           routes::rnstime_set(req, res);
     else if (p == "/settings/rnstime/sync")      routes::rnstime_sync(req, res);
+    else if (p == "/settings/sysup/status")       routes::sysup_status(req, res);
+    else if (p == "/settings/sysup/begin")        routes::sysup_begin(req, res);
+    else if (p == "/settings/sysup/chunk")        routes::sysup_chunk(req, res);
+    else if (p == "/settings/sysup/prepare")      routes::sysup_prepare(req, res);
+    else if (p == "/settings/sysup/install")      routes::sysup_install(req, res);
+    else if (p == "/settings/sysup/clear")        routes::sysup_clear(req, res);
     else if (p == "/settings/ssh")               routes::ssh_set(req, res);
     else if (p == "/settings/usb")               routes::usb_mode_set(req, res);
     else if (p == "/settings/uart")              routes::settings_uart(req, res);
+    else if (p == "/pins")                       routes::pins_page(req, res);
+    else if (p == "/pins/data")                  routes::pins_data(req, res);
+    else if (p == "/pins/apply")                 routes::pins_apply(req, res);
+    else if (p == "/pins/led")                   routes::pins_led(req, res);
+    else if (p.rfind("/pins/board/", 0) == 0)    routes::pins_board(req, res);
     else if (p == "/echobot")                    routes::echobot_page(req, res);
     else if (p == "/echobot/peers")              routes::echobot_peers(req, res);
     else if (p == "/echobot/toggle")             routes::echobot_toggle(req, res);

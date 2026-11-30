@@ -75,6 +75,13 @@ bool rnstatus_prewarm();
 // RNode modem over USB serial or BLE
 void reticulum_rnode(const http::Request&, http::Response&);        // POST PRG (save + apply)
 void reticulum_rnode_status(const http::Request&, http::Response&); // GET  JSON (S81rnode state)
+// Re-point a configured link at another port (the Pins tab): the SLIP device
+// of slip.conf, or the RNode's serial port. `msg` stays empty when nothing
+// needed changing. Both restart what depends on the file they rewrote.
+void slip_retarget(const std::string& device, std::string& msg);
+void rnode_retarget(const std::string& device, std::string& msg);
+// Drop the cached HaLow modem state (the link it describes just changed).
+void halow_cache_drop();
 // True when the RNode interface is up in the rnstatus snapshot (rnsd has
 // actually attached the modem, not just written the config).
 bool rnode_live_up(std::string* name = nullptr);
@@ -145,6 +152,7 @@ void map_nodes_cli();                                              // CLI  JSON 
 
 // settings tab
 void settings_page(const http::Request&, http::Response&);         // GET  render
+std::string console_tty();                                          // the console tty, or ""
 void settings_password(const http::Request&, http::Response&);     // POST PRG
 void hostname_set(const http::Request&, http::Response&);          // POST PRG
 void time_browser(const http::Request&, http::Response&);          // POST PRG
@@ -155,6 +163,14 @@ void rnstime_sync(const http::Request&, http::Response&);          // POST PRG (
 void ssh_set(const http::Request&, http::Response&);               // POST PRG
 void usb_mode_set(const http::Request&, http::Response&);          // POST PRG (USB role device|host)
 void settings_uart(const http::Request&, http::Response&);         // POST PRG (UART functions)
+// Settings: System update — the SD image uploaded to the box (routes_sysup.cpp)
+bool sysup_available();                                            // the installer is on this image
+void sysup_status(const http::Request&, http::Response&);          // GET  JSON
+void sysup_begin(const http::Request&, http::Response&);           // POST JSON (size)
+void sysup_chunk(const http::Request&, http::Response&);           // POST raw  (?off=N)
+void sysup_prepare(const http::Request&, http::Response&);         // POST JSON (sha256): detached unpack
+void sysup_install(const http::Request&, http::Response&);         // POST JSON: stage + reboot
+void sysup_clear(const http::Request&, http::Response&);           // POST JSON
 
 // echo bot (cards on the Reticulum tab; /echobot redirects to the card)
 std::string echobot_cards(const std::string& base);              // cards HTML for the Reticulum page
@@ -181,6 +197,16 @@ void wifi_txpower(const http::Request&, http::Response&);          // POST PRG
 void wifi_net_add(const http::Request&, http::Response&);          // POST PRG
 void wifi_net_delete(const http::Request&, http::Response&);       // POST PRG
 void wifi_net_connect(const http::Request&, http::Response&);      // POST PRG
+
+// Pins tab: the board's header pinout and which controller goes where.
+// The pin maps live in /usr/share/rnsbox-portal/pinout/ (see pinout.h).
+void pins_page(const http::Request&, http::Response&);             // GET  render
+void pins_board(const http::Request&, http::Response&);            // GET  JSON (pinout/<id>.json)
+void pins_data(const http::Request&, http::Response&);             // GET  JSON (?board=<id> = reference)
+void pins_apply(const http::Request&, http::Response&);            // POST JSON (role=route form)
+int pins_apply_cli(bool at_boot);                                   // CLI `pins-apply [--boot]`
+void pins_led(const http::Request&, http::Response&);               // POST JSON (mode=<user LED mode>)
+int led_map_cli();                                                  // CLI `led-map`, for S33led
 
 }  // namespace routes
 #endif

@@ -13,6 +13,8 @@ constexpr const char* CONF   = "/etc/rnsbox/wifi.conf";
 constexpr const char* STA_IF = "wlan0";
 
 bool present();                                       // any wlan* in /sys/class/net
+bool sae_ap_ok();                                      // can the hotspot radio run WPA3 (SAE)?
+std::string ap_security_default();                     // wpa2+wpa3, or wpa2 without SAE
 std::map<std::string, std::string> read_conf();       // keys + defaults
 // Merge + atomic write, mode 0600 (the file holds sta_psk/ap_psk; an existing
 // stricter mode is kept). Returns false — and writes NOTHING — if any value

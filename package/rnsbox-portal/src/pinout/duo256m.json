@@ -1,0 +1,777 @@
+{
+ "id": "duo256m",
+ "name": "Milk-V Duo 256M",
+ "soc": "Sophgo SG2002",
+ "logic": "3.3 V",
+ "match": [
+  "duo 256m",
+  "duo256m"
+ ],
+ "images": [
+  "sg2002-duo256m-rv64"
+ ],
+ "headers": [
+  {
+   "id": "J",
+   "title": "40-pin header",
+   "layout": "dual",
+   "count": 40
+  }
+ ],
+ "mux": "0x03001000",
+ "pins": [
+  {
+   "id": "J1",
+   "h": "J",
+   "n": 1,
+   "name": "A28",
+   "pad": "IIC0_SCL",
+   "off": 112,
+   "fns": {
+    "I2C0_SCL": 0,
+    "UART1_TX": 1,
+    "UART2_TX": 2,
+    "GPIOA28": 3
+   },
+   "boot": 0
+  },
+  {
+   "id": "J2",
+   "h": "J",
+   "n": 2,
+   "name": "A29",
+   "pad": "IIC0_SDA",
+   "off": 116,
+   "fns": {
+    "I2C0_SDA": 0,
+    "UART1_RX": 1,
+    "UART2_RX": 2,
+    "GPIOA29": 3
+   },
+   "boot": 0
+  },
+  {
+   "id": "J3",
+   "h": "J",
+   "n": 3,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J4",
+   "h": "J",
+   "n": 4,
+   "name": "A19",
+   "pad": "JTAG_CPU_TMS",
+   "off": 100,
+   "fns": {
+    "JTAG": 0,
+    "PWM7": 2,
+    "GPIOA19": 3,
+    "UART1_RTS": 4,
+    "UART1_TX": 6
+   },
+   "boot": 0
+  },
+  {
+   "id": "J5",
+   "h": "J",
+   "n": 5,
+   "name": "A18",
+   "pad": "JTAG_CPU_TCK",
+   "off": 104,
+   "fns": {
+    "JTAG": 0,
+    "PWM6": 2,
+    "GPIOA18": 3,
+    "UART1_CTS": 4,
+    "UART1_RX": 6
+   },
+   "boot": 0
+  },
+  {
+   "id": "J6",
+   "h": "J",
+   "n": 6,
+   "name": "PWR_GPIO19",
+   "pad": "SD1_D2",
+   "off": 212,
+   "fns": {
+    "SDIO1_D2": 0,
+    "I2C1_SCL": 1,
+    "UART2_TX": 2,
+    "PWR_GPIO19": 3,
+    "UART3_TX": 5
+   }
+  },
+  {
+   "id": "J7",
+   "h": "J",
+   "n": 7,
+   "name": "PWR_GPIO20",
+   "pad": "SD1_D1",
+   "off": 216,
+   "fns": {
+    "SDIO1_D1": 0,
+    "I2C1_SDA": 1,
+    "UART2_RX": 2,
+    "PWR_GPIO20": 3,
+    "UART3_RX": 5
+   }
+  },
+  {
+   "id": "J8",
+   "h": "J",
+   "n": 8,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J9",
+   "h": "J",
+   "n": 9,
+   "name": "PWR_GPIO23",
+   "pad": "SD1_CLK",
+   "off": 228,
+   "fns": {
+    "SDIO1_CLK": 0,
+    "SPI2_SCK": 1,
+    "I2C3_SDA": 2,
+    "PWR_GPIO23": 3
+   }
+  },
+  {
+   "id": "J10",
+   "h": "J",
+   "n": 10,
+   "name": "PWR_GPIO22",
+   "pad": "SD1_CMD",
+   "off": 224,
+   "fns": {
+    "SDIO1_CMD": 0,
+    "SPI2_MOSI": 1,
+    "I2C3_SCL": 2,
+    "PWR_GPIO22": 3
+   }
+  },
+  {
+   "id": "J11",
+   "h": "J",
+   "n": 11,
+   "name": "PWR_GPIO21",
+   "pad": "SD1_D0",
+   "off": 220,
+   "fns": {
+    "SDIO1_D0": 0,
+    "SPI2_MISO": 1,
+    "I2C1_SDA": 2,
+    "PWR_GPIO21": 3,
+    "UART3_RTS": 5
+   }
+  },
+  {
+   "id": "J12",
+   "h": "J",
+   "n": 12,
+   "name": "PWR_GPIO18",
+   "pad": "SD1_D3",
+   "off": 208,
+   "fns": {
+    "SDIO1_D3": 0,
+    "SPI2_CS": 1,
+    "I2C1_SCL": 2,
+    "PWR_GPIO18": 3,
+    "UART3_CTS": 5
+   }
+  },
+  {
+   "id": "J13",
+   "h": "J",
+   "n": 13,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J14",
+   "h": "J",
+   "n": 14,
+   "name": "XGPIOC14",
+   "pad": "PAD_MIPI_TXM1",
+   "off": 428,
+   "fns": {
+    "GPIOC14": 3,
+    "I2C2_SDA": 4
+   }
+  },
+  {
+   "id": "J15",
+   "h": "J",
+   "n": 15,
+   "name": "XGPIOC15",
+   "pad": "PAD_MIPI_TXP1",
+   "off": 432,
+   "fns": {
+    "GPIOC15": 3,
+    "I2C2_SCL": 4
+   }
+  },
+  {
+   "id": "J16",
+   "h": "J",
+   "n": 16,
+   "name": "A16",
+   "pad": "UART0_TX",
+   "off": 64,
+   "fns": {
+    "UART0_TX": 0,
+    "PWM4": 2,
+    "GPIOA16": 3,
+    "UART1_TX": 4
+   },
+   "boot": 0,
+   "use": "Console TX (UART0)"
+  },
+  {
+   "id": "J17",
+   "h": "J",
+   "n": 17,
+   "name": "A17",
+   "pad": "UART0_RX",
+   "off": 68,
+   "fns": {
+    "UART0_RX": 0,
+    "PWM5": 2,
+    "GPIOA17": 3,
+    "UART1_RX": 4
+   },
+   "boot": 0,
+   "use": "Console RX (UART0)"
+  },
+  {
+   "id": "J18",
+   "h": "J",
+   "n": 18,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J19",
+   "h": "J",
+   "n": 19,
+   "name": "A14",
+   "pad": "SD0_PWR_EN",
+   "off": 56,
+   "fns": {
+    "SD0_PWR_EN": 0,
+    "GPIOA14": 3
+   },
+   "boot": 3
+  },
+  {
+   "id": "J20",
+   "h": "J",
+   "n": 20,
+   "name": "A15",
+   "pad": "SPK_EN",
+   "off": 60,
+   "fns": {
+    "SPK_EN": 0,
+    "GPIOA15": 3
+   },
+   "boot": 3
+  },
+  {
+   "id": "J21",
+   "h": "J",
+   "n": 21,
+   "name": "A23",
+   "pad": "EMMC_CMD",
+   "off": 92,
+   "fns": {
+    "EMMC_CMD": 0,
+    "SPINOR_MISO": 1,
+    "SPINAND_MISO": 2,
+    "GPIOA23": 3
+   },
+   "use": "GPIO only"
+  },
+  {
+   "id": "J22",
+   "h": "J",
+   "n": 22,
+   "name": "A24",
+   "pad": "EMMC_DAT1",
+   "off": 96,
+   "fns": {
+    "EMMC_DAT1": 0,
+    "SPINOR_CS": 1,
+    "SPINAND_CS": 2,
+    "GPIOA24": 3
+   },
+   "use": "GPIO only"
+  },
+  {
+   "id": "J23",
+   "h": "J",
+   "n": 23,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J24",
+   "h": "J",
+   "n": 24,
+   "name": "A22",
+   "pad": "EMMC_CLK",
+   "off": 80,
+   "fns": {
+    "EMMC_CLK": 0,
+    "SPINOR_SCK": 1,
+    "SPINAND_CLK": 2,
+    "GPIOA22": 3
+   },
+   "use": "GPIO only"
+  },
+  {
+   "id": "J25",
+   "h": "J",
+   "n": 25,
+   "name": "A25",
+   "pad": "EMMC_DAT0",
+   "off": 84,
+   "fns": {
+    "EMMC_DAT0": 0,
+    "SPINOR_MOSI": 1,
+    "SPINAND_MOSI": 2,
+    "GPIOA25": 3
+   },
+   "use": "GPIO only"
+  },
+  {
+   "id": "J26",
+   "h": "J",
+   "n": 26,
+   "name": "A27",
+   "pad": "EMMC_DAT3",
+   "off": 88,
+   "fns": {
+    "EMMC_DAT3": 0,
+    "SPINOR_WP": 1,
+    "SPINAND_WP": 2,
+    "GPIOA27": 3
+   },
+   "use": "GPIO only"
+  },
+  {
+   "id": "J27",
+   "h": "J",
+   "n": 27,
+   "name": "A26",
+   "pad": "EMMC_DAT2",
+   "off": 76,
+   "fns": {
+    "EMMC_DAT2": 0,
+    "SPINOR_HOLD": 1,
+    "SPINAND_HOLD": 2,
+    "GPIOA26": 3
+   },
+   "use": "GPIO only"
+  },
+  {
+   "id": "J28",
+   "h": "J",
+   "n": 28,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J29",
+   "h": "J",
+   "n": 29,
+   "name": "PWR_GPIO4"
+  },
+  {
+   "id": "J30",
+   "h": "J",
+   "n": 30,
+   "name": "RUN",
+   "other": "MCU run signal"
+  },
+  {
+   "id": "J31",
+   "h": "J",
+   "n": 31,
+   "name": "XGPIOB3",
+   "pad": "ADC1",
+   "off": 248,
+   "fns": {
+    "ADC1": 0,
+    "GPIOB3": 3
+   },
+   "use": "ADC input (1.8 V max)"
+  },
+  {
+   "id": "J32",
+   "h": "J",
+   "n": 32,
+   "name": "XGPIOB6",
+   "other": "ADC2, 1.8 V max"
+  },
+  {
+   "id": "J33",
+   "h": "J",
+   "n": 33,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J34",
+   "h": "J",
+   "n": 34,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J35",
+   "h": "J",
+   "n": 35,
+   "name": "Boot",
+   "other": "Boot switch"
+  },
+  {
+   "id": "J36",
+   "h": "J",
+   "n": 36,
+   "name": "3V3_OUT",
+   "pwr": "3v3"
+  },
+  {
+   "id": "J37",
+   "h": "J",
+   "n": 37,
+   "name": "3V3_EN",
+   "other": "Enables the 3.3 V rail"
+  },
+  {
+   "id": "J38",
+   "h": "J",
+   "n": 38,
+   "name": "GND",
+   "pwr": "gnd"
+  },
+  {
+   "id": "J39",
+   "h": "J",
+   "n": 39,
+   "name": "VSYS 5V",
+   "note": "The board's 5 V system rail, behind the power input: everything on the board runs from it. Feeding 5 V here powers the board; it can also supply a small load when the board is powered another way.",
+   "pwr": "5v"
+  },
+  {
+   "id": "J40",
+   "h": "J",
+   "n": 40,
+   "name": "VBUS 5V",
+   "note": "The 5 V line of the USB port itself. Live whenever USB power is connected, and feeding 5 V here powers the board the same way the USB port does.",
+   "pwr": "5v"
+  }
+ ],
+ "buses": {
+  "uart1": {
+   "kind": "uart",
+   "dev": "ttyS1",
+   "title": "UART1",
+   "routes": [
+    {
+     "id": "uart1.0",
+     "label": "A28 TX / A29 RX",
+     "sig": {
+      "TX": "J1",
+      "RX": "J2"
+     },
+     "mux": {
+      "J1": 1,
+      "J2": 1
+     }
+    },
+    {
+     "id": "uart1.1",
+     "label": "A19 TX / A18 RX",
+     "sig": {
+      "TX": "J4",
+      "RX": "J5"
+     },
+     "mux": {
+      "J4": 6,
+      "J5": 6
+     }
+    }
+   ],
+   "baud": 2000000
+  },
+  "uart2": {
+   "kind": "uart",
+   "dev": "ttyS2",
+   "title": "UART2",
+   "routes": [
+    {
+     "id": "uart2.0",
+     "label": "PWR_GPIO19 TX / PWR_GPIO20 RX",
+     "sig": {
+      "TX": "J6",
+      "RX": "J7"
+     },
+     "mux": {
+      "J6": 2,
+      "J7": 2
+     }
+    }
+   ],
+   "baud": 2000000
+  },
+  "uart3": {
+   "kind": "uart",
+   "dev": "ttyS3",
+   "title": "UART3",
+   "routes": [
+    {
+     "id": "uart3.0",
+     "label": "PWR_GPIO19 TX / PWR_GPIO20 RX",
+     "sig": {
+      "TX": "J6",
+      "RX": "J7"
+     },
+     "mux": {
+      "J6": 5,
+      "J7": 5
+     }
+    }
+   ],
+   "baud": 115200
+  },
+  "i2c0": {
+   "kind": "i2c",
+   "dev": "i2c-0",
+   "title": "I2C0",
+   "routes": [
+    {
+     "id": "i2c0.0",
+     "label": "A28 SCL / A29 SDA",
+     "sig": {
+      "SCL": "J1",
+      "SDA": "J2"
+     },
+     "mux": {
+      "J1": 0,
+      "J2": 0
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c1": {
+   "kind": "i2c",
+   "dev": "i2c-1",
+   "title": "I2C1",
+   "routes": [
+    {
+     "id": "i2c1.0",
+     "label": "PWR_GPIO18 SCL / PWR_GPIO21 SDA",
+     "sig": {
+      "SCL": "J12",
+      "SDA": "J11"
+     },
+     "mux": {
+      "J12": 2,
+      "J11": 2
+     }
+    },
+    {
+     "id": "i2c1.1",
+     "label": "PWR_GPIO19 SCL / PWR_GPIO20 SDA",
+     "sig": {
+      "SCL": "J6",
+      "SDA": "J7"
+     },
+     "mux": {
+      "J6": 1,
+      "J7": 1
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c2": {
+   "kind": "i2c",
+   "dev": "i2c-2",
+   "title": "I2C2",
+   "routes": [
+    {
+     "id": "i2c2.0",
+     "label": "XGPIOC15 SCL / XGPIOC14 SDA",
+     "sig": {
+      "SCL": "J15",
+      "SDA": "J14"
+     },
+     "mux": {
+      "J15": 4,
+      "J14": 4
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "i2c3": {
+   "kind": "i2c",
+   "dev": "i2c-3",
+   "title": "I2C3",
+   "routes": [
+    {
+     "id": "i2c3.0",
+     "label": "PWR_GPIO22 SCL / PWR_GPIO23 SDA",
+     "sig": {
+      "SCL": "J10",
+      "SDA": "J9"
+     },
+     "mux": {
+      "J10": 2,
+      "J9": 2
+     }
+    }
+   ],
+   "khz": 100
+  },
+  "spi2": {
+   "kind": "spi",
+   "dev": "spidev2.0",
+   "title": "SPI2",
+   "routes": [
+    {
+     "id": "spi2.0",
+     "label": "PWR_GPIO23 SCK / PWR_GPIO22 MOSI / PWR_GPIO21 MISO / PWR_GPIO18 CS",
+     "sig": {
+      "SCK": "J9",
+      "MOSI": "J10",
+      "MISO": "J11",
+      "CS": "J12"
+     },
+     "mux": {
+      "J9": 1,
+      "J10": 1,
+      "J11": 1,
+      "J12": 1
+     }
+    }
+   ],
+   "hz": 10000000
+  }
+ },
+ "claims": [
+  {
+   "id": "console",
+   "label": "Console UART0",
+   "pins": [
+    "J16",
+    "J17"
+   ],
+   "fixed": true
+  }
+ ],
+ "defaults": {
+  "halow": "uart1.0",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "No on-board Wi-Fi: SPI2 on pins 9-12 is free.",
+  "A22-A27 are flash-controller pads (eMMC / SPI NOR / SPI NAND), not a generic SPI master. Use them as GPIO."
+ ],
+ "led": {
+  "title": "Blue LED",
+  "label": "LED",
+  "default": "heartbeat",
+  "sysfs": [
+   "blue:status"
+  ],
+  "mux": {
+   "addr": "0x030010AC",
+   "val": 0
+  }
+ },
+ "drawing": {
+  "crop": false,
+  "w": 210,
+  "h": 510,
+  "r": 5,
+  "mask": "#125245",
+  "size": "21.0 × 51.0 mm",
+  "parts": [
+   {
+    "t": "usbc",
+    "at": [
+     105,
+     37.5
+    ],
+    "w": 90,
+    "h": 75,
+    "out": "t",
+    "label": "USB-C"
+   },
+   {
+    "t": "soc",
+    "at": [
+     105,
+     242.5
+    ],
+    "w": 90,
+    "h": 90,
+    "label": "SG2002"
+   },
+   {
+    "t": "pads",
+    "at": [
+     105,
+     494
+    ],
+    "step": [
+     25.4,
+     0
+    ],
+    "n": 5,
+    "pad": 8,
+    "hole": 5,
+    "label": "Ethernet"
+   }
+  ],
+  "headers": {
+   "J": {
+    "at": [
+     0,
+     13.7
+    ],
+    "step": [
+     210,
+     0
+    ],
+    "cols": 2,
+    "rowstep": [
+     0,
+     25.4
+    ],
+    "order": "cols",
+    "tags": "lr",
+    "edge": {
+     "len": 12.9,
+     "pw": 12.2,
+     "hole": 4.45,
+     "cast": 4.6
+    }
+   }
+  }
+ },
+ "overlays": [
+  "sg2000"
+ ]
+}

@@ -34,40 +34,6 @@
     <button type="submit" class="btn">Restart NTP</button>
   </form>
 
-  <h4>NTP over Reticulum (rns-time)</h4>
-  <p class="muted">When ordinary NTP is unreachable, step the clock from a time
-  server on the Reticulum mesh. The server is authenticated by its destination
-  hash (an encrypted RNS Link to that identity); accuracy is a few milliseconds
-  over TCP/LAN and well under a second over LoRa. A board with an uplink can
-  also <em>serve</em> time to the rest of the mesh.</p>
-  <form method="post" action="__BASE__/settings/rnstime">
-    <label class="check"><input type="checkbox" name="enabled" value="on"__RNSTIME_ENABLED_ATTR__>
-      Enable rns-time (set the clock over the mesh)</label>
-    <label>Server destination hash(es)
-      <textarea name="servers" class="ntp-servers" rows="3" spellcheck="false"
-        placeholder="32 hex characters, one per line">__RNSTIME_SERVERS__</textarea>
-    </label>
-    <div class="time-actions">
-      <label>Retry every <input type="number" name="interval" value="__RNSTIME_INTERVAL__"
-        min="60" max="86400" step="1"> s</label>
-      <label>Step threshold <input type="number" name="step_threshold"
-        value="__RNSTIME_THRESHOLD__" min="0" max="3600" step="0.1"> s</label>
-    </div>
-    <label class="check"><input type="checkbox" name="serve" value="on"__RNSTIME_SERVE_ATTR__>
-      Also serve time to the mesh</label>
-    <label>Upstream NTP servers (only used when serving)
-      <input type="text" name="upstream" value="__RNSTIME_UPSTREAM__" spellcheck="false">
-    </label>
-    <div class="time-actions">
-      <span class="muted">__RNSTIME_STATUS__</span>
-      <button type="submit" class="btn-primary">Save &amp; apply</button>
-    </div>
-  </form>
-  <form method="post" action="__BASE__/settings/rnstime/sync" class="ntp-restart">
-    <button type="submit" class="btn">Sync now</button>
-  </form>
-
-
   <script>
   (function(){
     function p(n){ return String(n).padStart(2,'0'); }
@@ -117,6 +83,178 @@
     </label>
     <button type="submit" class="btn-primary">Save &amp; apply</button>
   </form>
+</section>
+
+<section class="card" id="sysup-card"__SYSUP_CARD_HIDDEN__>
+  <h3>System update</h3>
+  <p class="muted">The same image that is written to an SD card
+  (<span class="mono">rnsbox-&lt;board&gt;.img.xz</span> or <span class="mono">.img</span>),
+  for this board only. The box unpacks and checks it, installs it on the next
+  reboot and restarts once more. Your settings are kept.</p>
+  <table class="kv">
+    <tr><th>Running image</th><td id="su-version">&mdash;</td></tr>
+    <tr><th>Board</th><td id="su-board">&mdash;</td></tr>
+    <tr><th>Free space</th><td id="su-free">&mdash;</td></tr>
+    <tr><th>Last update</th><td id="su-last">&mdash;</td></tr>
+  </table>
+
+  <div id="su-upload">
+    <label>Image file
+      <input type="file" id="su-file" accept=".img,.img.xz">
+    </label>
+    <label>SHA-256 <span class="muted">(optional: the checksum from the release notes)</span>
+      <input type="text" id="su-sha" size="66" spellcheck="false" placeholder="leave empty to skip">
+    </label>
+    <button type="button" class="btn-primary" id="su-upload-btn">Upload and check</button>
+  </div>
+
+  <div id="su-progress" hidden>
+    <div class="meter-label">
+      <span id="su-stage"></span>
+      <span id="su-pct"></span>
+    </div>
+    <div class="meter"><div class="meter-fill" id="su-bar" style="width:0%"></div></div>
+  </div>
+
+  <p id="su-error" hidden><span class="badge err">not accepted</span> <span id="su-error-text"></span></p>
+
+  <div id="su-staged" hidden>
+    <table class="kv">
+      <tr><th>Image</th><td><strong id="su-new-version"></strong> <span id="su-same"></span></td></tr>
+      <tr><th>Uploaded</th><td id="su-size"></td></tr>
+      <tr><th>SHA-256</th><td id="su-sha256"></td></tr>
+      <tr><th>Your settings kept</th><td id="su-kept"></td></tr>
+      <tr><th>Old files removed</th><td id="su-remove"></td></tr>
+    </table>
+    <p class="muted" id="su-pending-note"></p>
+    <div class="btnrow">
+      <button type="button" class="btn-primary" id="su-install">Install and reboot</button>
+      <button type="button" class="btn" id="su-discard">Discard</button>
+    </div>
+    <p class="muted">The box restarts twice (install, then the new system) and is
+    back in a few minutes. Do not power it off meanwhile.</p>
+  </div>
+
+  <script>
+  (function(){
+    var B='__BASE__';
+    function $(i){ return document.getElementById(i); }
+    function show(id,on){ $(id).hidden=!on; }
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+    function mib(n){ return (n/1048576).toFixed(0)+' MiB'; }
+    function post(u,body){
+      return fetch(B+'/settings/sysup/'+u,{method:'POST',credentials:'same-origin',
+                 headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body||''})
+        .then(function(r){ return r.json(); });
+    }
+    var STAGES={hash:'Reading the upload',index:'Reading the file index of the image',
+                files:'Unpacking the system files',tree:'Assembling the file tree',
+                boot:'Boot partition files',check:'Checking'};
+    var timer=null, busy=false;
+    function poll(ms){ clearTimeout(timer); timer=setTimeout(status,ms); }
+    function fail(msg){
+      show('su-progress',false); show('su-staged',false); show('su-upload',true);
+      $('su-error-text').textContent=msg; show('su-error',true);
+    }
+    function render(d){
+      $('su-version').textContent=d.version||'unknown';
+      $('su-board').textContent=d.board||'unknown';
+      $('su-free').textContent=mib(d.free);
+      if(d.result){
+        var r=d.result;
+        $('su-last').innerHTML=r.ok
+          ? '<span class="badge ok">installed</span> '+esc(r.version)+' &mdash; '+r.updated+' files, '
+            +r.boot+' boot files, '+r.removed+' removed, '+r.kept+' of your settings kept'
+          : '<span class="badge err">failed</span> '+esc(r.version)+': '+esc(r.error||'');
+      }
+      if(d.progress && d.progress.stage!=='failed'){
+        var s=d.progress, pct=s.total?Math.floor(100*s.done/s.total):0;
+        show('su-progress',true); show('su-upload',false); show('su-staged',false); show('su-error',false);
+        $('su-stage').textContent=STAGES[s.stage]||s.stage;
+        $('su-pct').textContent=s.total?mib(s.done)+' / '+mib(s.total):'';
+        $('su-bar').style.width=pct+'%';
+        poll(1500);
+        return;
+      }
+      if(d.staged){
+        show('su-staged',true); show('su-upload',false); show('su-progress',false);
+        $('su-new-version').textContent=d.staged.version||'?';
+        $('su-same').innerHTML=d.staged.same_version?'<span class="badge">same as running</span>':'';
+        $('su-size').textContent=mib(d.staged.image_bytes)+' ('+d.staged.files+' files, '+d.staged.boot_files+' on the boot partition)';
+        $('su-sha256').textContent=(d.staged.sha256||'').slice(0,24)+'&hellip;';
+        $('su-kept').textContent=d.staged.kept.length+' ('+d.staged.kept.slice(0,6).join(', ')+(d.staged.kept.length>6?', &hellip;':'')+')';
+        $('su-remove').textContent=d.staged.remove;
+        $('su-pending-note').textContent=d.pending
+          ? 'Scheduled: it is installed at the next reboot.' : '';
+        return;
+      }
+      if(d.progress && d.progress.stage==='failed'){ fail(d.progress.error); return; }
+      show('su-progress',false); show('su-staged',false); show('su-upload',true);
+    }
+    function status(){
+      if(busy) return;
+      fetch(B+'/settings/sysup/status',{credentials:'same-origin',cache:'no-store'})
+        .then(function(r){ return r.json(); }).then(render).catch(function(){});
+    }
+    function chunks(f){
+      var CH=192*1024, off=0;
+      show('su-upload',false); show('su-progress',true);
+      $('su-stage').textContent='Uploading '+f.name;
+      return new Promise(function(resolve,reject){
+        (function next(){
+          if(off>=f.size){ resolve(); return; }
+          fetch(B+'/settings/sysup/chunk?off='+off,{method:'POST',credentials:'same-origin',
+                body:f.slice(off,Math.min(off+CH,f.size))})
+            .then(function(r){ return r.json(); })
+            .then(function(j){
+              if(j.error) throw new Error(j.error);
+              off=j.off;
+              var p=Math.floor(100*off/f.size);
+              $('su-pct').textContent=p+'%'; $('su-bar').style.width=p+'%';
+              next();
+            })
+            .catch(reject);
+        })();
+      });
+    }
+    $('su-upload-btn').addEventListener('click',function(){
+      var f=$('su-file').files[0], btn=this;
+      if(!f) return;
+      busy=true; btn.disabled=true;
+      show('su-error',false); show('su-staged',false);
+      post('begin','size='+f.size)
+        .then(function(j){ if(j.error) throw new Error(j.error); return chunks(f); })
+        .then(function(){ return post('prepare','sha256='+encodeURIComponent($('su-sha').value.trim())); })
+        .then(function(j){ if(j.error) throw new Error(j.error); busy=false; btn.disabled=false; status(); })
+        .catch(function(e){ busy=false; btn.disabled=false; fail(e.message||String(e)); });
+    });
+    $('su-discard').addEventListener('click',function(){
+      post('clear').then(status).catch(function(){});
+    });
+    function waitBack(secs){
+      setTimeout(function(){
+        fetch(B+'/version.txt',{cache:'no-store'})
+          .then(function(r){ if(!r.ok) throw 0; location.reload(); })
+          .catch(function(){ waitBack(5); });
+      }, secs*1000);
+    }
+    $('su-install').addEventListener('click',function(){
+      var btn=this;
+      btn.disabled=true; btn.textContent='Rebooting&hellip;';
+      post('install')
+        .then(function(j){
+          if(j.error){ btn.disabled=false; btn.textContent='Install and reboot'; fail(j.error); return; }
+          busy=true; clearTimeout(timer);
+          show('su-staged',false); show('su-error',false); show('su-progress',true);
+          $('su-stage').textContent='Rebooting: the image is installed now and the box restarts twice. It will be back in a few minutes.';
+          $('su-pct').textContent=''; $('su-bar').style.width='100%';
+          waitBack(45);
+        })
+        .catch(function(e){ btn.disabled=false; btn.textContent='Install and reboot'; fail(e.message||String(e)); });
+    });
+    status();
+  })();
+  </script>
 </section>
 
 __USB_SECTION__

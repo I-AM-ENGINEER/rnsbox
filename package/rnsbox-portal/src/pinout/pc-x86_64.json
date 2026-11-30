@@ -1,0 +1,27 @@
+{
+ "id": "pc-x86_64",
+ "name": "PC / laptop (x86_64)",
+ "soc": "-",
+ "logic": "-",
+ "match": [],
+ "images": [
+  "pc-x86_64"
+ ],
+ "headers": [],
+ "pins": [],
+ "buses": {},
+ "claims": [],
+ "defaults": {
+  "halow": "none",
+  "rnode": "none",
+  "lora": "none",
+  "i2c": "none",
+  "serial": "none"
+ },
+ "notes": [
+  "No GPIO header: attach the HaLow modem and an RNode over USB (CDC-NCM, /dev/ttyACM* or /dev/ttyUSB*). Configure them on the Reticulum tab."
+ ],
+ "overlays": [
+  "pc/rnsbox-x86_64"
+ ]
+}
