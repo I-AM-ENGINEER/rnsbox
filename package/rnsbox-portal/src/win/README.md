@@ -27,7 +27,7 @@ Default login: **admin / admin**.
 | Access | yes |
 | Network | read-only — the adapter table; routing/NAT is not part of this build |
 | Pins | in the board simulator only (below); no header otherwise |
-| WiFi, Bluetooth, HaLow/SLIP, Console, NomadNet, Updates | hidden (503) — no radio, no PTY, no nftables |
+| WiFi, Bluetooth, HaLow/SLIP, System update, Console, NomadNet, Updates | hidden (503) — no radio, no installer, no PTY, no nftables |
 
 ## How it runs Reticulum
 

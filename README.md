@@ -1,386 +1,227 @@
-# RNSBox — a Reticulum router
+# RNSBox
 
-RNSBox turns a small, USB-powered single-board computer into a
+**[English](README.md) · [Русский](README.ru.md)**
+
+RNSBox turns a cheap, USB-powered single-board computer into a
 [Reticulum](https://reticulum.network/) router and transport node with an
-OpenWrt-style web admin UI. One repository builds every supported board —
-from a 64 MB Milk-V Duo to a Raspberry Pi 5 or a generic PC — with the
-router software shared and only the board files differing.
+OpenWrt-style web admin interface. Flash an image, plug the board into your
+computer's USB port, open `http://10.42.0.1/` — that is the whole setup.
 
-The repository is a Buildroot **external tree**, and there is exactly one
-build flow: a pinned upstream Buildroot + mainline Linux + this repo as
-`BR2_EXTERNAL`. The only vendor artifact left is the CVITEK first-stage
-boot blob (`fip.bin`), which a board's post-image script writes to the boot
-FAT; there is no vendor Buildroot, no per-board packer and no patch series.
+One repository builds every supported board on a pinned upstream Buildroot and
+mainline Linux. The router software is shared; only the board files differ.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+## Highlights
+
+- **A real Reticulum transport node** out of the box: `rnsd` with a TCP server
+  on port 4242, AutoInterface on the LAN, and two public testnet uplinks
+  preconfigured.
+- **No screen, no keyboard needed.** Over USB the board is a network card
+  (CDC-NCM); the admin UI, a full shell and the NomadNet TUI run in the
+  browser. A WiFi hotspot is up by default as a second way in.
+- **Radios of every kind:** USB and UART RNodes (LoRa), WiFi HaLow modems over
+  a 3-wire serial link, Bluetooth LE (both roles at once, plus RNode over
+  BLE for a phone), USB LTE modems, plain Ethernet and WiFi.
+- **The Pins tab:** the board's header, pin by pin, with route pickers for
+  HaLow, RNode, LoRa, I2C and serial, conflict checks before anything is
+  applied, and a schematic drawing of the board.
+- **Updates without pulling the SD card.** Settings → System update takes the
+  same `.img.xz` that is written to an SD card; the box checks it and installs
+  it on the next boot, keeping your settings.
+- **A router's plumbing:** WAN over Ethernet, WiFi or a USB modem, NAT, port
+  forwarding, an nftables firewall generated from one source of truth, DNS and
+  DHCP on the LAN.
+- **Nothing phones home.** The node map is drawn from data bundled in the
+  image; the manual is bundled too; time comes from NTP or from your browser.
+
+| | |
+|---|---|
+| [Reticulum status](docs/screenshots/reticulum.png) | [The board's header, pin by pin](docs/screenshots/pins-pi.png) |
+| *rnsd, every interface, live* | *the Pins tab on a Raspberry Pi* |
+| [![Discovery map](docs/screenshots/discovery-map.png)](docs/screenshots/discovery-map.png) | [![LicheeRV Nano](docs/screenshots/pins-nano.png)](docs/screenshots/pins-nano.png) |
+| *nodes heard over the mesh, offline map* | *the LicheeRV Nano, drawn for the Pins tab* |
 
 ## Supported boards
 
-| `./build.sh` key | Board | Core | Kernel |
+| `./build.sh` key | Board | CPU | Kernel |
 |---|---|---|---|
-| `rpi-universal` | Raspberry Pi Zero 2 W / 3B / 3B+ / 3A+ / CM3 / 4B / 400 / CM4 / 5 / 500 / CM5 — **one image for all** | A53/BCM2711-class (aarch64) | Raspberry Pi 6.12 |
-| `sg2002-licheerv-nano-rv64` | Sipeed LicheeRV Nano(-e / -e **W**) | RISC-V C906 | mainline **7.3** |
-| `milkv-duo-cv1800b-rv64` | Milk-V Duo 64M | RISC-V C906 | mainline **7.3** |
-| `sg2002-duo256m-rv64` | Milk-V Duo 256M | RISC-V C906 | mainline **7.3** |
-| `sg2000-duomodule01-rv64` | Milk-V Duo Module 01 (EVB) | RISC-V C906 | mainline **7.3** |
-| `sg2000-duo-s-rv64` | Milk-V Duo S | RISC-V C906 | mainline **7.3** |
-| `sg2000-duo-s-arm64` | Milk-V Duo S | ARM Cortex-A53 | mainline **7.3** |
-| `orangepi-r1` | Orange Pi R1 (Allwinner H2+) | ARM Cortex-A7 | mainline 6.6 |
-| `orangepi-r1-plus-lts` | Orange Pi R1 Plus LTS (Rockchip RK3328, dual gigabit) | ARM Cortex-A53 | mainline 6.6 |
-| `pc-x86_64` | any PC / QEMU / VirtualBox disk | x86-64 | 6.12 |
+| `rpi-universal` | Raspberry Pi Zero 2 W, 3, 3A+, 3B+, 4B, 400, CM3/4, 5, 500, CM5 — **one image for all** | ARM64 (BCM27xx) | 6.12 |
+| `sg2002-licheerv-nano-rv64` | Sipeed LicheeRV Nano / -e / -e W | RISC-V C906 | mainline |
+| `sg2002-licheerv-nano-arm64` | LicheeRV Nano | ARM Cortex-A53 | mainline |
+| `milkv-duo-cv1800b-rv64` | Milk-V Duo 64M | RISC-V C906 | mainline |
+| `sg2002-duo256m-rv64` | Milk-V Duo 256M | RISC-V C906 | mainline |
+| `sg2000-duomodule01-rv64` / `-arm64` | Milk-V Duo Module 01 (EVB) | C906 / A53 | mainline |
+| `sg2000-duo-s-rv64` / `-arm64` | Milk-V Duo S | C906 / A53 | mainline |
+| `orangepi-r1` | Orange Pi R1 (Allwinner H2+) | ARM Cortex-A7 | 6.6 |
+| `orangepi-r1-plus-lts` | Orange Pi R1 Plus LTS (RK3328, dual gigabit) | ARM Cortex-A53 | 6.6 |
+| `pc-x86_64` | any PC, VM or laptop | x86-64 | 6.12 |
 
-The CVITEK family (SG2000 / SG2002 / CV1800B) runs a genuine kernel.org
-**mainline Linux 7.3** with only DTS/driver patches carried in-tree — the
-vendor 5.10 BSP is gone entirely. Board files also exist for the
-**Heltec HT-HD01-V2** (MT7628AN + Morse HaLow radio, `ht-hd01-v2` core/full
-defconfigs); it is not yet wired into `build.sh` and the CI matrix.
+The CVITEK boards (SG2000 / SG2002 / CV1800B) run a genuine kernel.org mainline
+kernel with only device-tree and driver patches carried in this tree — no
+vendor 5.10 BSP. Their one vendor artifact is the first-stage boot blob
+(`fip.bin`). Board files for the **Heltec HT-HD01-V2** exist as well; it is not
+yet part of the default build list.
 
-Common base: [Buildroot](https://buildroot.org) 2026.02.3 LTS.
+Common base: [Buildroot](https://buildroot.org) 2026.02 LTS.
 
 ## Quick start
 
-Prebuilt images for every board are published on the
-[GitHub Releases](https://github.com/I-AM-ENGINEER/rnsbox/releases) page
-(built by CI on every push to `main`, with SHA-256 checksums in the notes).
+1. Download the image for your board from
+   [Releases](https://github.com/I-AM-ENGINEER/rnsbox/releases) — every
+   release lists SHA-256 checksums.
+2. Write the `.img.xz` to a microSD card (balenaEtcher, `dd`, Rufus).
+3. Boot the board. Join the hotspot `rnsbox-xxxxxx` (password `reticulum`) or
+   plug its USB port into your computer and open **http://10.42.0.1/**.
+4. Log in as `admin` / `admin` and change the password (Settings → Change
+   admin password). The same password opens SSH.
 
-To build yourself:
+The root filesystem grows to fill the card on first boot.
+
+### Building it yourself
 
 ```bash
 git clone https://github.com/I-AM-ENGINEER/rnsbox
 cd rnsbox
-./build.sh rpi-universal               # Raspberry Pi Zero 2 W / 3 / 4 / 5
-./build.sh sg2002-licheerv-nano-rv64   # LicheeRV Nano-e (C906)
-./build.sh all                         # every board, sequentially
+./build.sh rpi-universal               # one board
+./build.sh all                         # every board, one after another
 ```
 
-The finished image lands at
-`~/rnsbox-work/upstream/out/<board>/images/rnsbox-<board>.img`. Flash it with
-`dd` (or a tool like balenaEtcher) to a microSD and boot the board; the
-rootfs grows to fill the card on first boot.
+The image lands in `~/rnsbox-work/upstream/out/<board>/images/`. A Linux host
+set up for [Buildroot](https://buildroot.org/downloads/manual/manual.html#requirement)
+is needed (WSL2 works). The first build compiles everything from source and
+takes a long while; later builds are incremental.
 
-> **First build is long.** Buildroot compiles the kernel, OpenSSL, Python and
-> the rest of the distro from scratch. Later builds are incremental.
+## The web interface
 
-Build host: a Linux machine set up for Buildroot (WSL2 works too).
-`./build.sh` needs `/usr/sbin` on `PATH` for genimage's `mkdosfs`; it
-handles this itself.
+One C++ program, `rnsbox-portal`, served by uhttpd at `http://10.42.0.1/`.
 
-## First boot
+| Tab | What it does |
+|---|---|
+| **Dashboard** | System (board, RNSBox build, kernel, CPU, RAM, temperature), every interface with live traffic, rnsd state, the radios, 1 s refresh |
+| **Network** | Uplink selection (auto, Ethernet, WiFi), DHCP or static addressing, port forwards, open ports, the generated firewall rules |
+| **WiFi** | Station and hotspot at the same time, WPA2/WPA3, band, channel, width, country, scan, connected clients |
+| **Reticulum** | Live `rnstatus` per interface, the config editor, rnsd restart and update, the HaLow modem and BLE cards |
+| **Pins** | The header pin by pin: which pads carry the HaLow link, an RNode, LoRa over SPI, I2C or a serial port; a conflict is refused before anything changes |
+| **Discovery** | The node map (offline, bundled Natural Earth data), heard nodes, and publishing your own coordinates |
+| **HaLow flasher** | Finds factory HGIC modems, flashes their firmware from a release, a local file or the bundled copy, with a live log |
+| **Console** | A real shell (zsh) in the browser |
+| **NomadNet** | The full NomadNet TUI in the browser |
+| **Manual** | The Reticulum manual, bundled and rendered locally |
+| **Settings** | Password, hostname, SSH, USB port role, UART assignment, clock (browser, NTP, RTC), system update |
 
-- Plug the board's USB port into your computer: it enumerates as a
-  CDC-NCM network card. Open **http://10.42.0.1/** and log in
-  (`admin` / `admin`), or join the WiFi hotspot the box raises by default
-  (SSID `rnsbox-xxxxxx`, password `reticulum`).
-- Change the admin password on first use — Settings → *Change admin
-  password* updates the web and the Unix/SSH account at once.
-- Root login is closed everywhere; `admin` is the operator account and has
-  passwordless sudo.
+![Network](docs/screenshots/network.png)
 
-## What it does
+### System update
 
-### Networking
+[![System update](docs/screenshots/system-update.png)](docs/screenshots/system-update.png)
 
-- **`rnsd`** (Reticulum, always the latest release at build time) runs as a
-  long-lived service from every boot. Transport node with a
-  `TCPServerInterface` on `0.0.0.0:4242`, an `AutoInterface` on the LAN and
-  two public RNS-testnet uplinks preconfigured; interface discovery is on.
-- **USB gadget = LAN.** The board presents a CDC-NCM network interface, and
-  the WiFi hotspot joins it as a second port of one bridged LAN
-  (`br-lan = 10.42.0.1/24`, dnsmasq DHCP + DNS).
-- **WAN**, DHCP or static, with automatic uplink selection (wired where
-  present, else the WiFi station), NAT masquerade plus per-rule port
-  forwarding and open-port management (tcp/4242 stays pinned open). The
-  portal is the single source of truth for the generated `nftables`
-  ruleset; the firewall comes up fail-closed and IPv6 is confined to the
-  LAN side.
-- **WiFi** where the board has a radio (AIC8800 on the SG200x *W* variants,
-  brcmfmac on the Pi, RTL8189ETV on the Orange Pi R1): STA and AP run
-  independently (hotspot + uplink concurrently), WPA2 / WPA3 / transition,
-  2.4 and 5 GHz with band/width/channel/country control, hidden networks,
-  continuous background scan, and a live list of connected hotspot clients.
-  The radio MAC is stable across reboots.
+Settings → System update takes **the same image file** that is written to an
+SD card (`rnsbox-<board>.img.xz` or `.img`). The box reads it straight from the
+compressed stream — no partition copy, no loop device — checks the board id
+and, if you paste one, the SHA-256, and stages it. "Install and reboot" applies
+it on the next boot: system files are replaced one by one (write, fsync,
+rename), the boot partition goes last, and the box restarts twice. Your
+settings are kept — the WiFi and network configuration, the Reticulum
+identity and interfaces, passwords, hostname, port forwards. A Raspberry Pi
+Zero 2 W stages a 65 MB image in about two minutes and installs it in about
+three and a half.
 
-### Web portal
+## Radios and transports
 
-**`rnsbox-portal`** — a compact C++/CGI admin UI served by uhttpd on
-`http://10.42.0.1/`:
+- **RNode over USB or UART.** The RNode tab configures attached modems, shows
+  counters and the display, and includes a LoRa air-rate calculator. A modem
+  that speaks KISS on a serial port goes on a header UART; the Pins tab routes
+  the port.
+- **LoRa over SPI.** The header's SPI master is exposed as `/dev/spidev*` for
+  an SX127x/SX126x radio. Reticulum has no SPI radio interface of its own, so
+  the chip needs a KISS bridge or an MCU running the RNode firmware.
+- **WiFi HaLow modem.** An RNode HaLow modem on a 3-wire serial link at 2 Mbaud
+  (1.5 Mbaud on the Milk-V Duo 64M), or over TCP. The link is on by default on
+  the boards whose only header UART is free for it (LicheeRV Nano, Raspberry
+  Pi).
+- **Bluetooth LE.** The box advertises a Reticulum GATT service and also
+  connects to peers that only advertise (Sideband, Columba). The same adapter
+  offers an **RNode over BLE** endpoint, so a phone can use the box as its
+  RNode.
+- **USB modems.** The Raspberry Pi images carry the serial and modem drivers
+  (`option`, `qmi_wwan`, `cdc_acm`, `cdc_ncm`, `ch341`, `cp210x`, `ftdi_sio`).
+  On a Zero 2 W the single USB port is the network gadget by default; switch
+  it to host in Settings → USB port role.
+- **RNS Shell** (`rnsh`), on by default and strictly allow-listed: keys are
+  issued and revoked from the portal as identity files.
+- **LXMF**: an echo bot, an optional NomadNet node and an optional `lxmd`
+  propagation node.
 
-- **Dashboard** with 1 s live refresh: CPU (5 s window), RAM/swap,
-  interfaces, rnsd status, and per-transport cards (RNode radio telemetry,
-  HaLow link, BLE peers with RX/TX/RSSI/link time).
-- **Reticulum tab**: a live rnstatus table (per-interface status, rates,
-  peers, RX/TX), the HaLow modem card, the BLE transport card, the RNode
-  card and the RNS Shell / Echo bot cards.
-- **Pins tab**: the board's header, pin by pin - which pins carry the
-  HaLow SLIP link, an RNode over UART, a LoRa chip over SPI, an I2C bus or
-  a spare serial port, with the parameters of each interface and a route
-  picker per role. Conflicts (one pad claimed by two roles, or by the
-  Wi-Fi SDIO bus) are shown before anything is applied. A board whose pin map
-  carries a drawing is drawn schematically - the board, or for a large one the
-  piece around its header, with its pins and its sockets - and each pin's label
-  stands beside it. The
-  assignment lives in `/etc/rnsbox/pins.conf`; `S30pinmux` programs the pad-mux
-  registers for it at boot and after each change. On the Raspberry Pi the
-  firmware owns the pads, so the tab only reports what `config.txt` enables.
-- **User LED**: a board with a user LED gets a second picker on the same tab
-  for what it shows - off, on, a heartbeat, network traffic, or steady while
-  rnsd runs and blinking while it is down. The mode lives in
-  `/etc/rnsbox/led.conf`; `S33led` applies it at boot and after a change,
-  through the kernel's LED device where the board has one and through the
-  pad's registers elsewhere.
-- **No board at hand**: on a Windows PC
-  `package/rnsbox-portal/src/win/preview.cmd` runs every board's portal in a
-  browser behind a start page - the Pins tab with working pad registers
-  included - without flashing anything (`src/win/README.md`, "Board
-  simulator").
-- **Map tab**: nodes that announce coordinates are drawn on a bundled
-  offline world map (Natural Earth); discovered nodes accumulate on flash
-  and survive reboots. Nothing is fetched from the internet.
-- **Manual tab**: the official Reticulum manual, bundled as Markdown and
-  rendered by the browser — instant on slow boards, refreshable from
-  upstream on demand.
-- **Console and NomadNet tabs**: a real shell (zsh) and the full NomadNet
-  TUI in the browser, over a WebSocket transport with server-side screen
-  diffs — fast even on the small boards and slow links. Either opens
-  full-window in its own browser tab.
-- **Settings**: one password for the web and the Unix/SSH account, SSH
-  enable/disable, USB port role (device/host), a UART card (per-port
-  console/SLIP/RNode/custom assignment with the board's pin table), clock
-  (sync from the browser, NTP servers, Reticulum time below), theme.
-- **Diagnostics**: on boot the box writes a health report to
-  `/boot/rnsbox-diag.txt` on the boot FAT (readable from any PC without a
-  console), and an empty `/boot/reset-admin` file on the card resets the
-  admin password back to `admin`/`admin`.
-- A watchdog card can reboot the box when rnsd has been down for a
-  configurable period.
+### HaLow wiring
 
-### Transports and radios
+Three 3.3 V TTL lines, TX and RX crossed over.
 
-- **RNode (USB)**: the RNode card drives `rnodeconf` for attached modems —
-  device info, configuration, live counters and the display framebuffer
-  (PNG), plus a LoRa air-rate calculator (bitrate/sensitivity/SNR from
-  BW/SF/CR) and discovery settings (coordinates, announce interval).
-  An RNode that speaks KISS on a serial port goes on a header UART instead
-  of USB (`transport=usb` with `device=/dev/ttySN`, 115200 8N1); the Pins
-  tab routes the port and writes it into the RNode config.
-- **LoRa over SPI**: the generic SPI master of a board's header is exposed
-  as `/dev/spidev*` (up to 10 MHz) for a bare SX127x/SX126x-class radio.
-  Reticulum has no SPI radio interface: the chip needs a KISS bridge or an
-  MCU running RNode firmware; the box only routes the bus.
-- **BLE transport**: the box advertises a Reticulum GATT service and can
-  also connect to peers that only advertise (Columba, Sideband). The same
-  adapter exposes an **RNode-over-BLE** endpoint (Nordic UART Service):
-  pair the phone, pick the box as an RNode, and its packets are bridged
-  into the local transport — useful for a portable node.
-- **HaLow modem**: an external WiFi-HaLow (RNode) modem over a 3-wire SLIP
-  UART link (2 Mbaud on SG200x/Pi, 1.5 Mbaud on the CV1800B Duo) or over
-  TCP, with the modem's own web UI reverse-proxied through the portal
-  login. Enabling the link adds the modem's transport interface to the
-  rnsd config automatically.
-- **HaLow flasher tab**: discovers factory (HGIC) modems on the link,
-  flashes firmware — from a GitHub release, a local file or the image's
-  bundled copy — over raw-Ethernet or HTTP OTA, shows live progress and a
-  detailed log, and can auto-update each modem on a staggered schedule.
-- **RNS Shell (`rnsh`)**: a remote shell over Reticulum, enabled by default
-  but strictly allow-listed — keys are issued and revoked from the portal
-  as downloadable identity files, and the service refuses to run with an
-  empty list.
-- **Echo bot**: a local LXMF echo-bot service that replies to any message,
-  with per-peer traffic statistics in the portal.
-- Optional **NomadNet** LXMF/pages node and **`lxmd`** LXMF propagation
-  node (both off by default).
+| Board | TX | RX | On by default |
+|---|---|---|---|
+| LicheeRV Nano, Duo S, Duo Module 01 | pad A19 | pad A18 | LicheeRV Nano |
+| Raspberry Pi | pin 8 (GPIO14) | pin 10 (GPIO15) | yes |
 
-### Time
+The Pins tab shows the pads on the board itself and refuses a second role on a
+pad that is already taken.
 
-- The clock syncs in the background once a WAN exists (NTP), can be seeded
-  from your browser, and an optional DS3231 RTC keeps time powered-off
-  where wired (Pi: SDA GPIO2/pin 3, SCL GPIO3/pin 5).
-- **Time over Reticulum** (`rns-time`): when ordinary NTP is unreachable
-  (LoRa, HaLow, LAN-only deployments), the clock steps from an
-  authenticated time server on the mesh; NTP always wins. A box with an
-  uplink can serve time to the rest of the mesh. See
-  [Time over Reticulum](#time-over-reticulum).
+## Under the hood
 
-### Under the hood
+- **One password** for the web UI and the Unix account, stored hashed. An empty
+  file named `reset-admin` on the boot partition resets it to `admin`/`admin`.
+- **A health report** is written to `rnsbox-diag.txt` on the boot partition at
+  every boot — readable from any PC.
+- **A watchdog** can reboot the box when rnsd has been down for a set time.
+- **zram swap** on boards with under 256 MB of RAM; the vendor camera, display,
+  audio and NPU middleware is stripped, so the RAM goes to the router.
+- **A stable hostname** per board (`rnsbox-xxxxxx`), used for the hotspot SSID.
+- **A build stamp** (`/etc/rnsbox/build.info`): version, board, date and commit,
+  shown on the Dashboard.
 
-- A/B whole-image OS updater with crash-safe transactions and rollback
-  (experimental; not yet exposed in the menu).
-- zram swap is enabled automatically on boards with under 256 MB of RAM,
-  and the stock board middleware (camera / display / audio / NPU / codec)
-  is stripped so nearly all of the RAM is available to Linux and the
-  router data plane.
-- Each board gets a stable unique hostname (`rnsbox-xxxxxx`) used for the
-  hotspot SSID and the BLE advert.
+## Default credentials
 
-## USB modems and RNodes
+| Service | User | Password |
+|---|---|---|
+| Web UI | `admin` | `admin` |
+| SSH | `admin` | `admin` |
 
-The Raspberry Pi images carry the USB serial and modem drivers (`option`,
-`qmi_wwan`, `cdc_acm`, `cdc_ncm`/`ecm`, `ch341`, `cp210x`, `ftdi_sio`). On a
-Pi 3/4/5 plug the modem or RNode into a USB-A port. The Zero 2 W has a
-single micro-USB port that the image uses as the CDC-NCM LAN gadget: to use
-a USB modem there instead, set `dtoverlay=dwc2,dr_mode=host` in the
-`[pi02]` section of `/boot/config.txt` and remove `/boot/usb.dev`. The USB
-role can also be switched live from Settings → USB.
-
-On the LicheeRV Nano the single USB-C port is also the CDC-NCM LAN (DWC2
-peripheral), so it cannot host a USB modem; use the UART HaLow link below.
-
-## HaLow modem — SLIP wiring
-
-Wire the RNode HaLow modem to the board's hardware UART with three 3.3 V-TTL
-lines; TX and RX cross over:
-
-| LicheeRV Nano-e / Duo S / Module 01 pad | Function | Wire to modem |
-|------------------------------------------|----------|---------------|
-| `GPIOA28` | UART1_TX | RX |
-| `GPIOA29` | UART1_RX | TX |
-| `GND`     | ground   | GND |
-
-| Pi Zero 2 W pin | Function | Wire to modem |
-|-----------------|----------|---------------|
-| pin 8 (`GPIO14`)  | UART_TX | RX |
-| pin 10 (`GPIO15`) | UART_RX | TX |
-| any `GND`         | ground | GND |
-
-The SG200x boards clock UART1 for an exact **2 Mbaud**; the Pi uses
-`/dev/serial0` at **2 Mbaud** as well — its only header UART, which is the
-HaLow link by default and never a console. The CV1800B Milk-V Duo tops out at
-**1.5 Mbaud** — set both ends to `1500000` there. On the LicheeRV Nano and
-the Pi the link comes up by itself at boot; on the other boards enable it
-from the portal (*Reticulum tab → HaLow modem (SLIP)*). The page adds the
-modem's `TCPClientInterface` (port **4242**) to the rnsd config
-automatically and restarts rnsd.
-
-## Time over Reticulum
-
-The image ships [`rns-time`](https://github.com/wdunn001/rns-time) as
-`python-rns-time` and runs it from `/etc/init.d/S88rnstime` (after `rnsd`).
-The client polls one or more mesh time servers and steps the clock when
-ordinary NTP has not synced it; NTP always wins, so this is a fallback, not
-a second stepper. Two properties make it usable on a box with no real clock:
-
-- the RNS Link is encrypted and authenticated **to the server's destination
-  hash**, so the time cannot be spoofed by whoever answers a path request;
-- the NTP-style 4-timestamp exchange cancels the path delay; expect a few
-  milliseconds over TCP/LAN and well under a second over LoRa.
-
-The default config (`/etc/rnsbox/rnstime.conf`) enables the client against
-the reference minimal server `34709d9ce5c4236a421b04864b829fb1`:
-
-```ini
-enabled=yes
-servers=34709d9ce5c4236a421b04864b829fb1
-interval=300
-step_threshold=0.5
-serve=no
-upstream=pool.ntp.org,time.google.com
-```
-
-Settings → Time edits the same file (server hashes, retry interval, step
-threshold, and *also serve time to the mesh*). `serve=yes` runs the minimal
-server too: it queries the listed upstream NTP servers, corrects its own
-clock offset in the served timestamps (so its local clock need not be
-right), announces its destination hash in `/run/rnstime.destination`, and
-goes into honest stratum-16 holdover without announcing when no fresh
-upstream sample exists. The client writes `source=rns` to `/run/clock-source`
-and the RTC when it steps, sharing `S45ntpsync`'s `/run/ntpsync.step.lock`.
-
-Deploying the server on any always-on Linux host with `rnsd`:
-
-```bash
-# systemd unit from the rns-time repository
-sudo mkdir -p /opt/rns-time /var/lib/rns-time
-sudo cp -r rns_time setup.py README.md /opt/rns-time/
-sudo cp rnstime-server.service /etc/systemd/system/
-sudo systemctl enable --now rnstime-server
-journalctl -u rnstime-server -n 5     # prints the destination hash
-```
-
-No chrony, GPS or root clock privileges are needed; it joins the running
-`rnsd` shared instance. **Back up `/var/lib/rns-time/identity`**: its hash is
-the trust anchor clients are configured with, and a new identity means a new
-destination hash. On a fresh host, one command does the whole install
-(it detects the rnsd config directory and a Python with RNS, or creates a
-venv):
-
-```bash
-sudo scripts/install-rns-time-server.sh --ntp pool.ntp.org,time.google.com
-```
-
-See `package/python-rns-time/src/README.md` for the full protocol and client
-options.
+Root login is closed. `admin` has passwordless sudo. Change the password on
+first use; the portal shows a warning until you do.
 
 ## Repository layout
 
 ```
-build.sh          one-command builder: ./build.sh <board|all>
-board/common/     shared rootfs overlay + patches; every defconfig lists
-                  board/common/rootfs-overlay FIRST in BR2_ROOTFS_OVERLAY,
-                  so a file there reaches every image and a same-named
-                  board copy still wins (Buildroot's later-wins rule)
-board/<board>/    per-board files: DTS/fragments, boot config, the board's
-                  rootfs overlay (only genuine board differences), post-image
-                  assembly
-configs/          base.config + boards/<board>.config (source of truth);
-                  rnsbox_<board>_defconfig is generated from them
-package/          shared packages: rnsbox-portal, python-rns, python-lxmf,
-                  python-nomadnet, python-rns-time, python-ble-reticulum …
-                  — one copy for every board
-scripts/          gen-defconfigs.sh, check-overlap.sh, run/test-pc-vm.sh,
-                  install-rns-time-server.sh
-.github/          CI: matrix-build every board on GitHub Actions + Releases
-LICENSE           MIT (the RNSBox delta)
-README.md         this file
+build.sh              one-command builder: ./build.sh <board> | all
+configs/              base.config + boards/<board>.config (the source of
+                      truth); rnsbox_<board>_defconfig is generated from them
+board/common/         shared rootfs overlay, kernel patches, the installer
+board/<vendor>/<bd>/  per-board DTS patches, boot config, overlay, post-image
+package/              rnsbox-portal and the Reticulum stack, one copy for all
+scripts/              gen-defconfigs.sh, check-overlap.sh, VM helpers
+docs/screenshots/     the pictures in this file
 ```
 
-**Adding a board:** a defconfig delta in `configs/boards/<board>.config` +
-`board/<vendor>/<board>/` (copy the shape from an existing board; keep board
-differences in configs and data files, not in code forks) + one entry in the
-`build.sh` board map and one line in the CI matrix. Then run
-`scripts/gen-defconfigs.sh` to produce `configs/rnsbox_<board>_defconfig`.
-Shared selections live in `configs/base.config`; a new shared package goes to
-`package/<name>/` once and is available to every board. Anything the new board
-shares verbatim with the others goes to `board/common/rootfs-overlay`, never
-copied between board overlays — `scripts/check-overlap.sh` (run by `build.sh`
-and CI) fails on such duplicates, with an explicit allowlist for files that
-only a subset of boards should carry.
+**Adding a board:** a delta in `configs/boards/<board>.config`, a directory
+under `board/`, a line in the `build.sh` board list and the CI matrix, then
+`scripts/gen-defconfigs.sh`. Whatever the board shares with the others goes to
+`board/common/` once, never copied between overlays — `scripts/check-overlap.sh`
+fails on such copies. See [configs/README.md](configs/README.md).
 
-## Default credentials
+**No board at hand:** on Windows,
+`package/rnsbox-portal/src/win/preview.cmd` runs every board's pages in a
+browser, the Pins tab with working pad registers included — see
+[src/win/README.md](package/rnsbox-portal/src/win/README.md).
 
-| Service | User  | Password |
-|---------|-------|----------|
-| Web UI  | admin | admin    |
-| SSH     | admin | admin    |
+## Licence
 
-Root login is disabled; `admin` is the operator account and has passwordless
-sudo (`admin ALL=(ALL) NOPASSWD: ALL`), the one privileged path for SSH and
-the browser Console. Change the password on first use (Settings → Change
-admin password; it updates both the web and Unix accounts). The web password
-is stored hashed (pbkdf2) in `/etc/rnsbox/auth.json` after first login, and
-a lost password can be reset from the microSD card (`/boot/reset-admin`).
+The RNSBox code — the portal, init scripts, package recipes, build scripts and
+configuration — is released under the **MIT License** (see
+[LICENSE](LICENSE)). RNSBox is a fork of
+[Smit1237/rnsbox](https://github.com/Smit1237/rnsbox).
 
-## Licensing
+The Linux kernel, Buildroot and the Reticulum stack keep their own licences.
+Reticulum itself is downloaded at build time, not redistributed here; some of
+the bundled applications carry non-commercial or copyleft terms, so review
+them before redistributing a built image.
 
-- The **RNSBox code** (the `rnsbox-portal` app, init scripts, Buildroot
-  package recipes, build scripts and configuration) is released under the
-  **MIT License** — see [LICENSE](LICENSE).
-- The **upstream BSPs** (Linux kernel, Buildroot, Sipeed / CVITEK /
-  Raspberry Pi Foundation sources) remain under their own respective
-  licenses.
-- The bundled Reticulum client applications are **downloaded at build
-  time**, not redistributed here. They carry their own licenses, some of
-  which are non-commercial (e.g. Sideband, CC BY-NC-SA) or copyleft (e.g.
-  Ratspeak, AGPL-3.0); review them before redistributing any built image.
-
-## Support RNSBox
-
-RNSBox is free and open source (MIT). If it's useful to you, you can support
-ongoing development, test hardware, and hosting for the Reticulum testnet
-uplinks with a crypto donation. The web UI also has a **Donate** page
-(sidebar → Donate) with a scannable QR code for each wallet.
-
-| Coin | Address |
-| --- | --- |
-| Bitcoin (BTC) | `bc1q559qfr8nlqr2s6p07hgm03x357mncydehntdmlj7hu2qaud8wkqsgycagh` |
-| Ethereum (ETH) | `0x5bc9b408d67c4b8294290e1dd281526be5913864` |
-| Solana (SOL) | `HjpiqhDdLd3p2ZcutYFptjX9TFiNYMWFGZUGVQnfesxM` |
-| Litecoin (LTC) | `ltc1qaatf3kken6peg8z6s840w4kjad643y9gptt9775zgwkhpzuyxl3qjrpss2` |
-| Dogecoin (DOGE) | `9umb1Mqvq5bYg7AG8fFghvzsFHZo9fnBmf` |
+Map data: Natural Earth, public domain.

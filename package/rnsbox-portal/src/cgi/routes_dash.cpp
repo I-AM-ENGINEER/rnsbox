@@ -473,7 +473,7 @@ static std::string build_date() {
     std::string d = build_field("date=");
     if (d.empty()) return "unknown";
     std::string c = build_field("commit=");
-    return c.empty() ? d : d + " \xc2\xb7 " + c;
+    return (c.empty() || c == "unknown") ? d : d + " \xc2\xb7 " + c;
 }
 
 static bool read_soc_temp(double& c) {
