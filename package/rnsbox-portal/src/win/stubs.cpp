@@ -89,5 +89,14 @@ void flasher_action(const http::Request&, http::Response& res)    { unavailable(
 void flasher_fetch(const http::Request&, http::Response& res)     { unavailable(res, "The RNode flasher"); }
 void flasher_autoupdate(const http::Request&, http::Response& res){ unavailable(res, "The RNode flasher"); }
 
+// System update: an image of a board, installed on that board's next boot
+bool sysup_available()                                          { return false; }
+void sysup_status(const http::Request&, http::Response& res)    { unavailable(res, "System update"); }
+void sysup_begin(const http::Request&, http::Response& res)      { unavailable(res, "System update"); }
+void sysup_chunk(const http::Request&, http::Response& res)      { unavailable(res, "System update"); }
+void sysup_prepare(const http::Request&, http::Response& res)    { unavailable(res, "System update"); }
+void sysup_install(const http::Request&, http::Response& res)    { unavailable(res, "System update"); }
+void sysup_clear(const http::Request&, http::Response& res)      { unavailable(res, "System update"); }
+
 }  // namespace routes
 #endif  // _WIN32
