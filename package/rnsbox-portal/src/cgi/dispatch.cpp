@@ -539,7 +539,6 @@ void handle(const http::Request& req, http::Response& res) {
     else if (p == "/echobot/save")               routes::echobot_save(req, res);
     else if (p == "/echobot/announce")           routes::echobot_announce(req, res);
     else if (p == "/echobot/restart")            routes::echobot_restart(req, res);
-    else if (p == "/donate")                     routes::donate_page(req, res);
     else if (p == "/modem" || p == "/modem/")    routes::modem_ui(req, res);
     else if (p.rfind("/modem/api/", 0) == 0)     routes::modem_api(req, res);
     else if (p == "/health") { res.content_type = "application/json"; res.body = "{\"ok\":true}"; }

@@ -55,8 +55,6 @@ SOURCES=(
     "$SRC/cgi/updatecheck.cpp"
     "$SRC/cgi/routes_access.cpp"
     "$SRC/cgi/routes_dash.cpp"
-    "$SRC/cgi/donate.cpp"
-    "$SRC/cgi/routes_donate.cpp"
     "$SRC/cgi/routes_echobot.cpp"
     "$SRC/cgi/routes_net.cpp"
     "$SRC/cgi/routes_reticulum.cpp"

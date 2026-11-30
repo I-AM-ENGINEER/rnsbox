@@ -138,7 +138,7 @@ std::string layout(const http::Request& req, http::Response& res,
         {"__CSSV__",     asset_version()},
     };
     // Active-nav: exactly one id gets "active", the rest collapse to "".
-    static const char* ids[] = {"dashboard", "network", "wifi", "reticulum", "rnode", "map", "flasher", "console", "nomadnet", "manual", "updates", "echobot", "settings", "donate", "access", "pins"};
+    static const char* ids[] = {"dashboard", "network", "wifi", "reticulum", "rnode", "map", "flasher", "console", "nomadnet", "manual", "updates", "echobot", "settings", "access", "pins"};
     for (const char* id : ids)
         kv.push_back({std::string("__ACT_") + id + "__",
                       (active && std::string(active) == id) ? "active" : ""});

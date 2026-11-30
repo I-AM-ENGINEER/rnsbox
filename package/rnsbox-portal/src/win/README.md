@@ -24,7 +24,7 @@ Default login: **admin / admin**.
 | Reticulum | yes — config editor, `rnstatus`, restart, TCP client / interface editing |
 | Settings | yes — portal password, hostname, clock source |
 | Echo Bot | yes (needs `lxmf`) |
-| Access / Donate | yes |
+| Access | yes |
 | Network | read-only — the adapter table; routing/NAT is not part of this build |
 | Pins | in the board simulator only (below); no header otherwise |
 | WiFi, Bluetooth, HaLow/SLIP, Console, NomadNet, Updates | hidden (503) — no radio, no PTY, no nftables |

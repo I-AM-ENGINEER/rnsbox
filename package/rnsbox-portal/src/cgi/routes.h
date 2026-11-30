@@ -12,8 +12,6 @@ namespace routes {
 void dashboard_page(const http::Request&, http::Response&);        // GET  render (landing)
 void dashboard_data(const http::Request&, http::Response&);        // GET  JSON (auto-refresh)
 
-// donate tab
-void donate_page(const http::Request&, http::Response&);           // GET  render
 
 // network tab
 void network_page(const http::Request&, http::Response&);          // GET  render
