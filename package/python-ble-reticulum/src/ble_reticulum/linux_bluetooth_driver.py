@@ -1665,6 +1665,16 @@ class LinuxBluetoothDriver(BLEDriverInterface):
                 future.result(timeout=5.0)
             except Exception as e:
                 self._log(f"Error sending data to {address}: {e}", "ERROR")
+                # BlueZ dropped the characteristic object (the peer reconnected
+                # or re-exported its GATT table): every later write would fail
+                # the same way on this stale link. Drop it, so the next
+                # connection resolves the characteristics anew.
+                if "UnknownObject" in str(e) or "UnknownMethod" in str(e):
+                    self._log(f"Characteristic of {address} is gone: reconnecting", "WARNING")
+                    try:
+                        self.disconnect(address)
+                    except Exception as de:
+                        self._log(f"Could not drop the stale link to {address}: {de}", "WARNING")
                 raise
 
         elif peer.connection_type == "peripheral":
