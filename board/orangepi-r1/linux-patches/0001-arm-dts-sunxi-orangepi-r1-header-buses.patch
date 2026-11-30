@@ -1,0 +1,61 @@
+From: rnsbox <rnsbox@localhost>
+Subject: [PATCH] ARM: dts: sunxi: orangepi-r1: enable the buses of the 26-pin header
+
+The Orange Pi R1 DTS is the Orange Pi Zero with a second Ethernet: its
+header UARTs (uart1, uart2) are listed but disabled, and neither I2C0 nor
+SPI1 is enabled, so none of them reached the header while the RNSBox SLIP
+configuration already named /dev/ttyS1 at 2 Mbaud.
+
+Enable them. The pads stay fixed by pinctrl, so the Pins tab of the portal
+only decides which role uses each controller. SPI1 keeps its native chip
+select on PA13 (header pin 24) and gets a spidev device; the aliases fix
+the /dev names (ttyS1, ttyS2, i2c-0, spidev1.0).
+---
+diff --git a/arch/arm/boot/dts/allwinner/sun8i-h2-plus-orangepi-r1.dts b/arch/arm/boot/dts/allwinner/sun8i-h2-plus-orangepi-r1.dts
+--- a/arch/arm/boot/dts/allwinner/sun8i-h2-plus-orangepi-r1.dts
++++ b/arch/arm/boot/dts/allwinner/sun8i-h2-plus-orangepi-r1.dts
+@@ -97,3 +97,44 @@
+ &usbphy {
+ 	usb1_vbus-supply = <&reg_vcc_usb_eth>;
+ };
++
++/*
++ * Buses the 26-pin header carries (the portal's Pins tab). The stock DTS
++ * leaves the header UARTs disabled and never enables I2C0 or SPI1, so
++ * nothing on the header worked. The pads stay fixed by pinctrl; what the
++ * portal chooses is which role - HaLow SLIP, an RNode, a bus - uses each
++ * controller. UART1 on PG6/PG7 (pins 8/10), UART2 on PA0/PA1 (pins 13/11),
++ * I2C0 on PA11/PA12 (pins 5/3), SPI1 on PA14/PA15/PA16 (pins 23/19/21)
++ * with PA13 (pin 24) as its chip select.
++ */
++/ {
++	aliases {
++		i2c0 = &i2c0;
++		serial1 = &uart1;
++		serial2 = &uart2;
++		spi1 = &spi1;
++	};
++};
++
++&uart1 {
++	status = "okay";
++};
++
++&uart2 {
++	status = "okay";
++};
++
++&i2c0 {
++	status = "okay";
++};
++
++&spi1 {
++	status = "okay";
++
++	/* A bare SPI device driven from userspace, e.g. a LoRa modem. */
++	spidev@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
++};

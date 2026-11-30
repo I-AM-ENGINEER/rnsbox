@@ -14,8 +14,9 @@ Port the nodes from the RISC-V EVB dts (patches 0001/0004/0005 there),
 plus vmmc-supply on sdhci1 so Linux itself raises WL_REG_ON: the ARM64
 fip does not necessarily power the radio the way the RISC-V one does,
 and CONFIG_REGULATOR_FIXED_VOLTAGE is already enabled. UART2 is muxed on
-header pins 11/13 (VIVO_D10/D9, fmux 7) in the pinctrl state because
-CONFIG_DEVMEM is off and S31slip cannot mux pads itself.
+header pins 11/13 (VIVO_D10/D9, fmux 7) in the pinctrl state: the shipped
+route of the port, which the portal's Pins tab (S30pinmux) can move at
+run time.
 
 ---
 --- a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts

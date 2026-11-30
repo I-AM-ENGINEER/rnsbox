@@ -4,7 +4,7 @@ Subject: [PATCH] arm64: dts: sophgo: module-01-evb: USB gadget mode and uart1
 The RNSBox portal exposes a CDC-NCM management interface on the board's
 single USB-C port, so the DWC2 controller must run in peripheral mode
 (the SoC dtsi defaults it to host). UART1 is the HaLow SLIP line
-(S31slip muxes XGPIOA[28]/[29] at boot); the SoC dtsi leaves it
+(the portal's Pins tab routes its pads at run time); the SoC dtsi leaves it
 disabled, so no /dev/ttyS1 appears without this.
 
 Unlike the Duo S port there is no disppll/cam0_200 reclock here: the

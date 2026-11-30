@@ -1,0 +1,101 @@
+# RNSBox kernel additions on top of the arm64 defconfig for the Orange Pi
+# R1 Plus LTS (Rockchip RK3328, 4x Cortex-A53, 1 GB). The arm64 defconfig
+# already carries the SoC basics (pinctrl/clocks/SD/eMMC, DWC2 + DWC3 +
+# EHCI/OHCI hosts, 8250-DW serials, I2C-RK3X, SPI-rockchip + SPI NOR,
+# RK805 PMIC, DW watchdog, GPIO LEDs); this fragment adds the board's
+# Ethernet pair, the router/gadget data plane and the low-RAM extras.
+
+# --- eth0: GMAC2IO (STMMAC) + the Motorcomm YT8531C PHY on the WAN jack ---
+CONFIG_STMMAC_ETH=y
+CONFIG_STMMAC_PLATFORM=y
+CONFIG_DWMAC_ROCKCHIP=y
+CONFIG_MOTORCOMM_PHY=y
+
+# --- eth1: the LAN jack (RTL8153B behind the USB3 controller) ---
+CONFIG_USB_RTL8152=y
+
+# --- nftables data plane (S60routing; ruleset validated by nft -c) ---
+CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_INET=y
+CONFIG_NF_TABLES_IPV4=y
+CONFIG_NF_TABLES_IPV6=y
+CONFIG_NF_TABLES_NETDEV=y
+CONFIG_NFT_CT=y
+CONFIG_NFT_LIMIT=y
+CONFIG_NFT_LOG=y
+CONFIG_NFT_NAT=y
+CONFIG_NFT_MASQ=y
+CONFIG_NFT_REDIR=y
+CONFIG_NFT_REJECT=y
+CONFIG_NFT_FIB=y
+CONFIG_NFT_FIB_IPV4=y
+CONFIG_NFT_FIB_IPV6=y
+CONFIG_NFT_FIB_INET=y
+CONFIG_NF_CONNTRACK=y
+CONFIG_NF_CONNTRACK_EVENTS=y
+CONFIG_NF_CONNTRACK_MARK=y
+CONFIG_NF_NAT=y
+CONFIG_NETFILTER_XTABLES=y
+
+# --- one bridged LAN (br-lan, port = the RTL8153B jack eth1) ---
+CONFIG_BRIDGE=y
+CONFIG_BRIDGE_IGMP_SNOOPING=y
+
+# --- SLIP over UART for the optional HaLow modem link (ttyS1 = UART1) ---
+CONFIG_SLIP=y
+CONFIG_SLIP_COMPRESSED=y
+CONFIG_SLIP_SMART=y
+
+# --- RNode / USB serial modems on the USB-A host port ---
+CONFIG_USB_ACM=y
+CONFIG_USB_SERIAL=y
+CONFIG_USB_SERIAL_GENERIC=y
+CONFIG_USB_SERIAL_CH341=y
+CONFIG_USB_SERIAL_CP210X=y
+CONFIG_USB_SERIAL_FTDI_SIO=y
+CONFIG_USB_SERIAL_PL2303=y
+
+# --- throughput: BBR + fq (BBR sits behind the advanced-congestion menu) ---
+CONFIG_TCP_CONG_ADVANCED=y
+CONFIG_TCP_CONG_BBR=y
+CONFIG_DEFAULT_BBR=y
+CONFIG_NET_SCH_FQ=y
+
+# --- misc router bits ---
+CONFIG_TUN=y
+CONFIG_VETH=y
+
+# --- cpufreq for the RK3328 OPP table; schedutil is S04cpufreq's governor ---
+CONFIG_CPUFREQ_DT=y
+CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
+
+# --- optional DS3231 RTC on the header I2C bus ---
+CONFIG_I2C=y
+CONFIG_I2C_CHARDEV=y
+CONFIG_RTC_CLASS=y
+CONFIG_RTC_DRV_DS1307=y
+
+# --- the board's leds: the DTS names them red:status (GPIO3_C5, heartbeat),
+#     green:lan and green:wan; LEDS_TRIGGERS is implied, pin it explicitly ---
+CONFIG_LEDS_CLASS=y
+CONFIG_LEDS_GPIO=y
+CONFIG_LEDS_TRIGGERS=y
+CONFIG_LEDS_TRIGGER_HEARTBEAT=y
+
+# --- zram swap: built in, S05zram only arms it under 900 MB of RAM ---
+CONFIG_SWAP=y
+CONFIG_ZSMALLOC=y
+CONFIG_ZRAM=y
+CONFIG_ZRAM_DEF_COMP_LZORLE=y
+CONFIG_CRYPTO_LZO=y
+
+# --- rootfs essentials ---
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_EXT4_FS=y
+CONFIG_VFAT_FS=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y
+CONFIG_TMPFS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_IPV6=y

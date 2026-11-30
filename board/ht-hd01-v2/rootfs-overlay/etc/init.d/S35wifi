@@ -263,6 +263,23 @@ gen_wpa_conf() {
 	chmod 600 "$WPA_CONF"
 }
 
+# sae_ap_ok <iface>
+#   Can this radio run a WPA3 hotspot at all? hostapd starts fine with an
+#   SAE key management on a Broadcom firmware that has no SAE in AP mode (the
+#   BCM43430 of the Pi Zero 2 W, wl0 7.45.98): the firmware keeps beaconing,
+#   the RSN element comes out wrong, clients see an 802.1X network and
+#   nothing connects (2026-11-30). hostapd does not check the firmware, so
+#   it is done here: a brcmfmac BCM43430 gets no SAE. The chip is told by
+#   its SDIO id (the device tree only says brcm,bcm4329-fmac).
+sae_ap_ok() {
+	local drv id
+	drv=$(readlink -f "/sys/class/net/$1/device/driver" 2>/dev/null)
+	[ "${drv##*/}" = "brcmfmac" ] || return 0
+	id=$(cat "/sys/class/net/$1/device/modalias" 2>/dev/null)
+	case "$id" in *a9a6* | *A9A6* | *43430*) return 1 ;; esac
+	return 0
+}
+
 # gen_hostapd_conf <iface> <ssid> <psk> <chan> <hidden> <width> <force_off> <band> <security> <standard>
 #   The AP always joins the LAN bridge (bridge=$LAN_BR; hostapd adds the iface
 #   after switching it to AP mode, and removes it again on exit).
@@ -277,9 +294,15 @@ gen_hostapd_conf() {
 	width="$6"; force_off="$7"; band="$8"; sec="$9"; std="${10}"
 	[ -z "$width" ] && width=20
 	[ -z "$band" ] && band=2.4
-	[ -z "$sec" ] && sec=wpa3
+	[ -z "$sec" ] && sec=wpa2+wpa3
 	[ -z "$std" ] && std=auto
-	{
+	case "$sec" in
+		wpa3|wpa2+wpa3)
+			if ! sae_ap_ok "$iface"; then
+				log "hotspot: this radio cannot run WPA3 (SAE); using WPA2"
+				sec=wpa2
+			fi ;;
+	esac	{
 		echo "interface=$iface"
 		echo "bridge=$LAN_BR"
 		echo "driver=nl80211"
@@ -535,7 +558,7 @@ start_ap() {
 	if [ -z "$width" ]; then
 		case "$(cfg ap_htmode)" in ht40) width=40 ;; *) width=20 ;; esac
 	fi
-	sec=$(cfg ap_security); [ -z "$sec" ] && sec=wpa3
+	sec=$(cfg ap_security); [ -z "$sec" ] && sec=wpa2+wpa3
 	case "$sec" in open|wpa2|wpa3|wpa2+wpa3) ;; *) sec=wpa3 ;; esac
 	case "$std" in auto|n|ac|ax) ;; *) std=auto ;; esac
 	case "$width" in 20|40|80) ;; *) width=20 ;; esac

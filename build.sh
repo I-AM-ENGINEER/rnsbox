@@ -10,8 +10,8 @@
 #   ./build.sh [board]     (default: rpi-universal)
 #   ./build.sh all         — every board sequentially
 #
-# Boards: rpi-universal pc-x86_64 orangepi-r1 milkv-duo-cv1800b-rv64
-#         sg2000-duo-s-arm64 sg2000-duomodule01-rv64
+# Boards: rpi-universal pc-x86_64 orangepi-r1 orangepi-r1-plus-lts
+#         milkv-duo-cv1800b-rv64 sg2000-duo-s-arm64 sg2000-duomodule01-rv64
 #         sg2002-licheerv-nano-rv64 sg2002-duo256m-rv64
 #         sg2000-duo-s-rv64
 #
@@ -45,7 +45,7 @@ for a in "$@"; do
 done
 BOARD="${BOARD:-rpi-universal}"
 
-BOARDS="rpi-universal pc-x86_64 orangepi-r1 milkv-duo-cv1800b-rv64 sg2002-licheerv-nano-arm64 sg2000-duomodule01-arm64 sg2000-duo-s-arm64 sg2000-duomodule01-rv64 sg2002-licheerv-nano-rv64 sg2002-duo256m-rv64 sg2000-duo-s-rv64"
+BOARDS="rpi-universal pc-x86_64 orangepi-r1 orangepi-r1-plus-lts milkv-duo-cv1800b-rv64 sg2002-licheerv-nano-arm64 sg2000-duomodule01-arm64 sg2000-duo-s-arm64 sg2000-duomodule01-rv64 sg2002-licheerv-nano-rv64 sg2002-duo256m-rv64 sg2000-duo-s-rv64"
 
 if [ "$BOARD" = all ]; then
     for b in $BOARDS; do
@@ -65,6 +65,7 @@ case "$BOARD" in
     rpi-universal)             DEFCONFIG=rnsbox_rpi_universal_defconfig ;;
     pc-x86_64)                 DEFCONFIG=rnsbox_pc_x86_64_defconfig ;;
     orangepi-r1)               DEFCONFIG=rnsbox_orangepi_r1_defconfig ;;
+    orangepi-r1-plus-lts)      DEFCONFIG=rnsbox_orangepi_r1_plus_lts_defconfig ;;
     milkv-duo-cv1800b-rv64)    DEFCONFIG=rnsbox_milkv_duo_cv1800b_defconfig ;;
     sg2000-duo-s-arm64)        DEFCONFIG=rnsbox_duo_s_arm64_defconfig ;;
     sg2002-licheerv-nano-arm64) DEFCONFIG=rnsbox_sg2002_licheerv_nano_arm64_defconfig ;;
@@ -183,6 +184,9 @@ rnsbox_build_external() {
     echo ">> configuring ($DEFCONFIG) + building (first run compiles everything; be patient)"
     make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT" "$DEFCONFIG"
     rnsbox_pin_dl
+    # After the defconfig: the guards read the board's current configuration.
+    rnsbox_drop_stale_kernel_config
+    rnsbox_drop_stale_kernel_tree
     make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT"
 }
 
@@ -196,6 +200,9 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
     # into two board overlays (instead of board/common/rootfs-overlay)
     # starts drifting the moment one copy is edited.
     "$HERE/scripts/check-overlap.sh"
+    # And a board's overlay may run a tool its defconfig never builds
+    # (S35wifi starts dhcpcd; three images shipped without the package).
+    "$HERE/scripts/check-overlay-config.sh"
 
     SHORT=$(echo "$UPSTREAM_COMMIT" | cut -c1-8)
     UPSTREAM_BASE="${UPSTREAM_BASE:-$HOME/rnsbox-work/upstream}"
@@ -306,6 +313,7 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
         kdir=$(ls -d "$ODIR"/build/linux-* 2>/dev/null | head -n1)
         [ -n "$kdir" ] && [ -f "$kdir/.config" ] || return 0
         kcfg=$(sed -n 's/^BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="\(.*\)"/\1/p' "$ODIR/.config" | head -n1)
+        kcfg=${kcfg//'$(BR2_EXTERNAL_RNSBOX_PATH)'/$EXT}
         [ -n "$kcfg" ] && [ -f "$kcfg" ] || return 0
         stale=""
         for opt in CONFIG_RISCV_ISA_V CONFIG_ERRATA_THEAD CONFIG_RISCV_DMA_NONCOHERENT \
@@ -322,7 +330,39 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
             rm -rf "$kdir"
         fi
     }
-    rnsbox_drop_stale_kernel_config
+
+    # The same trap one step earlier: Buildroot applies the kernel patches
+    # once, when it extracts the tree, and never looks at them again - a
+    # warm tree builds yesterday's device tree with today's kernel config.
+    # Remember the patch set of the last build; when it differs, or is not
+    # known because the tree predates this check, the kernel tree goes.
+    # Only patch files of the tree are followed; a patch given as a URL is
+    # tracked by its address alone.
+    rnsbox_drop_stale_kernel_tree() {
+        local dirs d sum old tracked=no
+        [ -n "$(ls -d "$ODIR"/build/linux-* 2>/dev/null)" ] || return 0
+        dirs=$(sed -n 's/^BR2_LINUX_KERNEL_PATCH="\(.*\)"$/\1/p' "$ODIR/.config" | head -n1)
+        dirs=${dirs//'$(BR2_EXTERNAL_RNSBOX_PATH)'/$EXT}
+        for d in $dirs; do
+            if [ -d "$d" ]; then tracked=yes; break; fi
+        done
+        sum=$({ echo "$dirs"; for d in $dirs; do
+                    if [ -d "$d" ]; then
+                        ls "$d"/*.patch 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum
+                    fi
+                done; } | sha256sum | cut -d' ' -f1)
+        # No record yet (a tree that never met this check) is the case
+        # below, not an error that may stop the build under set -e.
+        old=$(cat "$ODIR/.br-kernel-patches" 2>/dev/null || true)
+        if [ -z "$old" ] && [ "$tracked" = yes ]; then
+            echo ">> no record of the kernel patches this tree was built with - rebuilding the kernel once" >&2
+            rm -rf "$ODIR"/build/linux-*
+        elif [ -n "$old" ] && [ "$old" != "$sum" ]; then
+            echo ">> the kernel patch set changed since the last build - discarding the kernel tree" >&2
+            rm -rf "$ODIR"/build/linux-*
+        fi
+        echo "$sum" > "$ODIR/.br-kernel-patches"
+    }
 
     rnsbox_build_external
 

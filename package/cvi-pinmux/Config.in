@@ -1,0 +1,23 @@
+config BR2_PACKAGE_CVI_PINMUX
+	bool "cvi-pinmux"
+	help
+	  Vendor pad-multiplexing tool ("pinmux") for Sophgo CV180x and
+	  SG200x: lists every pad with its functions and the selected one,
+	  switches a pad with "pinmux -w <pad>/<function>". Needs /dev/mem
+	  (CONFIG_DEVMEM) in the kernel.
+
+if BR2_PACKAGE_CVI_PINMUX
+
+choice
+	prompt "SoC pin table"
+	default BR2_PACKAGE_CVI_PINMUX_SG200X
+
+config BR2_PACKAGE_CVI_PINMUX_CV180X
+	bool "CV180x"
+
+config BR2_PACKAGE_CVI_PINMUX_SG200X
+	bool "SG200x (SG2000, SG2002)"
+
+endchoice
+
+endif

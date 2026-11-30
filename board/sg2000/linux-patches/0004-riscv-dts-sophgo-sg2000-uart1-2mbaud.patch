@@ -9,8 +9,8 @@ ceiling is uartclk/16), and UART1 itself is disabled in the SoC dtsi, so
 Pin clk_cam0_200 (the UART baud clock parent) to disppll/8 = 96 MHz:
 96 MHz / 16 / 3 = 2,000,000 exactly, and the 115200 console falls on
 divisor 52 (0.16% error). Enable UART1-4 without pinctrl states (the
-pinctrl driver does not model these pads; S31slip muxes UART1
-through /dev/mem, the other pads are board-specific) and without a reset
+pinctrl driver does not model these pads; the portal's Pins tab muxes
+them through /dev/mem, S30pinmux at boot) and without a reset
 on uart1, matching uart0.
 
 --- a/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts

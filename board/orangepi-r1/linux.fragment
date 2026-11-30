@@ -80,8 +80,13 @@ CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
 # --- optional DS3231 RTC on the header I2C bus ---
 CONFIG_I2C=y
 CONFIG_I2C_MV64XXX=y
+CONFIG_I2C_CHARDEV=y
 CONFIG_RTC_CLASS=y
 CONFIG_RTC_DRV_DS1307=y
+
+# --- header buses for the Pins tab: SPI1 (pins 19/21/23/24) as spidev. The
+#     sunxi defconfig has the controller but not the spidev device. ---
+CONFIG_SPI_SPIDEV=y
 
 # --- rootfs essentials ---
 CONFIG_DEVTMPFS=y

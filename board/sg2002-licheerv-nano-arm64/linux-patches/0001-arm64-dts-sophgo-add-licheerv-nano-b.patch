@@ -1,13 +1,18 @@
 From: rnsbox <rnsbox@localhost>
-Subject: [PATCH] arm64: dts: sophgo: add the LicheeRV Nano B board
+Subject: [PATCH] arm64: dts: sophgo: add the LicheeRV Nano B board with its header buses
 
 The ARM64 tree has no SG2002 board DTS upstream (only the SG2000 Duo S
 and Duo Module 01 EVB). This is the RISC-V board file ported over: it
 only pulls the shared RISC-V SoC dtsi (the same cross-tree include the
-SG2000 arm64 boards use) and carries the RNSBox deltas — USB gadget mode
-for the portal, UART1 for the HaLow SLIP line, gmac0, the WiFi SDIO with
-its pwrseq, the user LED and key.
+SG2000 arm64 boards use) and carries the RNSBox deltas - USB gadget mode
+for the portal, gmac0, the WiFi SDIO with its pwrseq, the user LED and
+key, and the buses the header can carry (UART1..3, I2C0/1/3, SPI2).
 
+The header buses are enabled without pinctrl states, as in the RISC-V
+board file: the portal's Pins tab routes the pads at run time
+(S30pinmux, rnsbox-portal pins-apply), so UART1 is no longer pinned to
+the IIC0 pads here. The aliases fix the /dev names the pin map refers
+to, and SPI2 gets a spidev device.
 ---
 diff --git a/arch/arm64/boot/dts/sophgo/Makefile b/arch/arm64/boot/dts/sophgo/Makefile
 --- a/arch/arm64/boot/dts/sophgo/Makefile
@@ -21,7 +26,7 @@ diff --git a/arch/arm64/boot/dts/sophgo/sg2002-licheerv-nano-b.dts b/arch/arm64/
 new file mode 100644
 --- /dev/null
 +++ b/arch/arm64/boot/dts/sophgo/sg2002-licheerv-nano-b.dts
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,263 @@
 +// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 +/*
 + * Copyright (C) 2024 Thomas Bonnefille <thomas.bonnefille@bootlin.com>
@@ -220,28 +225,6 @@ new file mode 100644
 +	status = "okay";
 +};
 +
-+/* UART1 is on XGPIOA[28]/[29] (the IIC0 pads, function 1). The slug
-+ * between the controller and the header is the only board-specific part;
-+ * S31slip and the portal then just use /dev/ttyS1 at the modem baud.
-+ */
-+&pinctrl {
-+	uart1_cfg: uart1-cfg {
-+		uart1-pins {
-+			pinmux = <PINMUX(PIN_IIC0_SCL, 1)>,
-+				 <PINMUX(PIN_IIC0_SDA, 1)>;
-+			bias-pull-up;
-+			drive-strength-microamp = <10800>;
-+			power-source = <3300>;
-+		};
-+	};
-+};
-+
-+&uart1 {
-+	pinctrl-names = "default";
-+	pinctrl-0 = <&uart1_cfg>;
-+	status = "okay";
-+};
-+
 +/* ---- SG2002 deltas over the shared SG2000 arm64 SoC description ---- */
 +
 +&{/memory@80000000} {
@@ -254,4 +237,56 @@ new file mode 100644
 +
 +&clk {
 +	compatible = "sophgo,sg2002-clk", "sophgo,sg2000-clk";
++};
++
++/*
++ * Buses the header can carry (the portal's Pins tab). Every controller a
++ * route of the board's pin map can reach is enabled, without pinctrl
++ * states: S30pinmux (rnsbox-portal pins-apply) sets the pad-mux registers
++ * for the saved assignment at boot and after a change, so moving a port to
++ * other pins needs no device-tree change. The aliases fix the /dev names
++ * the pin map refers to.
++ */
++/ {
++	aliases {
++		i2c0 = &i2c0;
++		i2c1 = &i2c1;
++		i2c3 = &i2c3;
++		spi2 = &spi2;
++	};
++};
++
++&uart1 {
++	status = "okay";
++};
++
++&uart2 {
++	status = "okay";
++};
++
++&uart3 {
++	status = "okay";
++};
++
++&i2c0 {
++	status = "okay";
++};
++
++&i2c1 {
++	status = "okay";
++};
++
++&i2c3 {
++	status = "okay";
++};
++
++&spi2 {
++	status = "okay";
++
++	/* A bare SPI device driven from userspace; the Pins tab routes the pads. */
++	spidev@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
 +};

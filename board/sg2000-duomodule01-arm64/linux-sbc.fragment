@@ -195,6 +195,14 @@ CONFIG_SUNXI_WATCHDOG=y
 CONFIG_DW_WATCHDOG=y
 CONFIG_I2C_MV64XXX=y
 CONFIG_I2C_DESIGNWARE_PLATFORM=y
+# Header buses for the Pins tab. Built in: the image installs no modules, so
+# the defconfig's =m would leave the board without SPI and without i2c tools.
+CONFIG_I2C_CHARDEV=y
+CONFIG_SPI_DESIGNWARE=y
+CONFIG_SPI_DW_MMIO=y
+CONFIG_SPI_SPIDEV=y
+# S30pinmux sets the pad mux through /dev/mem; STRICT_DEVMEM would block it.
+# CONFIG_STRICT_DEVMEM is not set
 CONFIG_SPI_SUN6I=y
 CONFIG_SPI_ROCKCHIP=y
 CONFIG_PCIE_ROCKCHIP_HOST=m

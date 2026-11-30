@@ -54,7 +54,7 @@ jobs:
         working-directory: rnsbox
         run: |
           set -eu
-          ALL="rpi-universal pc-x86_64 orangepi-r1 milkv-duo-cv1800b-rv64 \
+          ALL="rpi-universal pc-x86_64 orangepi-r1 orangepi-r1-plus-lts milkv-duo-cv1800b-rv64 \
               sg2000-duomodule01-rv64 sg2000-duomodule01-arm64 \
               sg2002-licheerv-nano-rv64 sg2002-licheerv-nano-arm64 \
               sg2002-duo256m-rv64 \
@@ -85,6 +85,7 @@ jobs:
             local pats_rpi="board/raspberrypi configs/boards/rpi_universal.config configs/rnsbox_rpi_universal_defconfig"
             local pats_pc="board/pc configs/boards/pc_x86_64.config configs/rnsbox_pc_x86_64_defconfig"
             local pats_opi="board/orangepi-r1 configs/boards/orangepi_r1.config configs/rnsbox_orangepi_r1_defconfig"
+            local pats_opi_lts="board/orangepi-r1-plus-lts configs/boards/orangepi_r1_plus_lts.config configs/rnsbox_orangepi_r1_plus_lts_defconfig"
             local pats_duo="board/milkv-duo board/sophgo configs/boards/milkv_duo_cv1800b.config configs/rnsbox_milkv_duo_cv1800b_defconfig"
             local pats_mod="board/sg2000 board/sophgo configs/boards/sg2000_duomodule01.config configs/rnsbox_sg2000_duomodule01_defconfig"
             local pats_mod_arm64="board/sg2000 board/sg2000-duomodule01-arm64 board/sophgo configs/boards/sg2000_duomodule01_arm64.config configs/rnsbox_sg2000_duomodule01_arm64_defconfig"
@@ -100,6 +101,7 @@ jobs:
               hit "$f" "$pats_rpi"     && out="$out rpi-universal"
               hit "$f" "$pats_pc"      && out="$out pc-x86_64"
               hit "$f" "$pats_opi"     && out="$out orangepi-r1"
+              hit "$f" "$pats_opi_lts" && out="$out orangepi-r1-plus-lts"
               hit "$f" "$pats_duo"     && out="$out milkv-duo-cv1800b-rv64"
               hit "$f" "$pats_mod"     && out="$out sg2000-duomodule01-rv64"
               hit "$f" "$pats_mod_arm64" && out="$out sg2000-duomodule01-arm64"

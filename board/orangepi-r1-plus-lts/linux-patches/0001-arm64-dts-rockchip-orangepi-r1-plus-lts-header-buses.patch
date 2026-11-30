@@ -1,0 +1,73 @@
+From: rnsbox <rnsbox@localhost>
+Subject: [PATCH] arm64: dts: rockchip: orangepi-r1-plus-lts: enable the buses of the 13-pin header
+
+The Orange Pi R1 Plus LTS has no 26-pin GPIO header: its expansion is the
+13-pin function interface, whose UART1 (pins 5/6, CTS/RTS on 11/12) and
+I2C0 (pins 3/4) are listed in the vendor manual but left disabled by the
+mainline DTS, so nothing on the header worked while the RNSBox SLIP
+configuration already names /dev/ttyS1.
+
+Enable them. The pads stay fixed by pinctrl, so the Pins tab of the
+portal only decides which role uses each controller. No SPI route: SPI0
+is wired to the onboard 16 MiB NOR flash. Also wire the reset button
+(GPIO0_A0, active low, named "reset" in the vendor BSP), which mainline
+leaves out. The status/LAN/WAN LEDs are already in the inherited
+rk3328-orangepi-r1-plus.dts (red:status heartbeat on GPIO3_C5).
+---
+diff --git a/arch/arm64/boot/dts/rockchip/rk3328-orangepi-r1-plus-lts.dts b/arch/arm64/boot/dts/rockchip/rk3328-orangepi-r1-plus-lts.dts
+--- a/arch/arm64/boot/dts/rockchip/rk3328-orangepi-r1-plus-lts.dts
++++ b/arch/arm64/boot/dts/rockchip/rk3328-orangepi-r1-plus-lts.dts
+@@ -8,6 +8,7 @@
+ 
+ /dts-v1/;
+ #include "rk3328-orangepi-r1-plus.dts"
++#include <dt-bindings/input/input.h>
+ 
+ / {
+ 	model = "Xunlong Orange Pi R1 Plus LTS";
+@@ -40,3 +41,45 @@
+ 		};
+ 	};
+ };
++/*
++ * Buses the 13-pin function header carries (the portal's Pins tab). The
++ * pads stay fixed by pinctrl; what the portal chooses is which role - a
++ * HaLow SLIP modem, an RNode, a bus - uses each controller. UART1 on
++ * GPIO3_A4/A6 (header pins 5/6) with CTS/RTS on GPIO3_A7/A5 (pins 11/12),
++ * I2C0 on GPIO2_D0/D1 (header pins 4/3). SPI reaches no header pin: SPI0
++ * is wired to the onboard 16 MiB NOR flash (enabled above).
++ */
++&i2c0 {
++	status = "okay";
++};
++
++&uart1 {
++	status = "okay";
++};
++
++/*
++ * The reset button (GPIO0_A0, active low). Mainline leaves the button
++ * unwired; the vendor BSP names it "reset" on the same pad.
++ */
++/ {
++	keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&reset_button_pin>;
++		pinctrl-names = "default";
++
++		key-reset {
++			label = "reset";
++			gpios = <&gpio0 RK_PA0 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++			debounce-interval = <50>;
++		};
++	};
++};
++
++&pinctrl {
++	button {
++		reset_button_pin: reset-button-pin {
++			rockchip,pins = <0 RK_PA0 RK_FUNC_GPIO &pcfg_pull_none>;
++		};
++	};
++};

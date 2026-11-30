@@ -55,6 +55,13 @@ CONFIG_I2C_BCM2835=y
 CONFIG_RTC_CLASS=y
 CONFIG_RTC_DRV_DS1307=y
 
+# --- header buses for the Pins tab: SPI0 and the i2c character device, built
+#     in (bcm2711_defconfig has them as modules and the image installs none).
+#     SPI0 still needs dtparam=spi=on in config.txt. ---
+CONFIG_SPI_BCM2835=y
+CONFIG_SPI_SPIDEV=y
+CONFIG_I2C_CHARDEV=y
+
 # --- onboard WiFi (brcmfmac, built-in so it probes before S35wifi) ---
 CONFIG_CFG80211=y
 CONFIG_BRCMFMAC=y

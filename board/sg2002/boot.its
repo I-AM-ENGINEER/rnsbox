@@ -5,7 +5,7 @@
  * #config-sg2002_licheervnano_sd), Image.gz is gunzipped to 0x80200000.
  *
  * Built by configs/rnsbox_licheerv_nano_defconfig; the
- * v7.3-rc7 tree already ships sg2002-licheerv-nano-b.dts and
+ * v7.3.6 tree already ships sg2002-licheerv-nano-b.dts and
  * linux-patches/0001-* enables its gmac0 + mdio nodes (internal EPHY).
  */
 /dts-v1/;

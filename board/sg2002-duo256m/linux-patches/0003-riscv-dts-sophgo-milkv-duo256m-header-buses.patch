@@ -1,0 +1,71 @@
+From: rnsbox <rnsbox@localhost>
+Subject: [PATCH] riscv: dts: sophgo: milkv-duo256m: enable the header buses for the Pins tab
+
+The board DTS enables only the controllers the vendor image uses.
+The Pins tab of the portal routes any header pad to any controller, so
+every controller a route of the board pin map can reach is enabled here -
+without pinctrl states: /etc/init.d/S30pinmux (rnsbox-portal pins-apply)
+writes the pad-mux registers for the saved assignment at boot and after a
+change. Aliases pin the /dev names (ttyS*, i2c-*, spidev*) to the
+controllers the pin map names, and each SPI master gets a spidev device.
+---
+diff --git a/arch/riscv/boot/dts/sophgo/sg2002-milkv-duo256m.dts b/arch/riscv/boot/dts/sophgo/sg2002-milkv-duo256m.dts
+--- a/arch/riscv/boot/dts/sophgo/sg2002-milkv-duo256m.dts
++++ b/arch/riscv/boot/dts/sophgo/sg2002-milkv-duo256m.dts
+@@ -127,3 +127,56 @@
+ &uart1 {
+ 	status = "okay";
+ };
++
++/*
++ * Buses the header can carry (the portal's Pins tab). Every controller a
++ * route of the board's pin map can reach is enabled, without pinctrl
++ * states: S30pinmux (rnsbox-portal pins-apply) sets the pad-mux registers
++ * for the saved assignment at boot and after a change, so moving a port to
++ * other pins needs no device-tree change. The aliases fix the /dev names
++ * the pin map refers to.
++ */
++/ {
++	aliases {
++		i2c0 = &i2c0;
++		i2c1 = &i2c1;
++		i2c2 = &i2c2;
++		i2c3 = &i2c3;
++		spi2 = &spi2;
++	};
++};
++
++&uart2 {
++	status = "okay";
++};
++
++&uart3 {
++	status = "okay";
++};
++
++&i2c0 {
++	status = "okay";
++};
++
++&i2c1 {
++	status = "okay";
++};
++
++&i2c2 {
++	status = "okay";
++};
++
++&i2c3 {
++	status = "okay";
++};
++
++&spi2 {
++	status = "okay";
++
++	/* A bare SPI device driven from userspace; the Pins tab routes the pads. */
++	spidev@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
++};

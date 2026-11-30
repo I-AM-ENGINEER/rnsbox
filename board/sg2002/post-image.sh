@@ -33,6 +33,12 @@ DTB="${BINARIES_DIR}/sg2002-licheerv-nano-b.dtb"
 cp -f "${BOARD_DIR}/boot.its" "${BINARIES_DIR}/boot.its"
 ( cd "${BINARIES_DIR}" && "${MKIMAGE}" -f boot.its boot.sd )
 
+# uEnv.txt — the vendor u-boot imports it from the boot FAT before booting.
+# It raises the kernel console over the blob's own loglevel=0 so a boot can
+# be followed from the first line; S02klog lowers it once userspace is up.
+# The trailing NUL is u-boot's env import terminator - keep it.
+cp -f "${BOARD_DIR}/uEnv.txt" "${BINARIES_DIR}/uEnv.txt"
+
 # usb.* gadget flags — same /boot flag-file semantics as every RNSBox image
 # (S10usbdev composes the configfs CDC-NCM gadget from them). Windows caches
 # the MS-OS descriptor by (VID, PID, bcdDevice): bump bcdDevice whenever the

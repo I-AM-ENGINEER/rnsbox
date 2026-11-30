@@ -5,7 +5,7 @@
  * #config-sg2000_duo_sd), Image.gz is gunzipped to 0x80200000.
  *
  * Built by configs/rnsbox_duo_s_defconfig; the
- * v7.3-rc7 tree already ships sg2000-milkv-duo-s.dts and
+ * v7.3.6 tree already ships sg2000-milkv-duo-s.dts and
  * linux-patches/0001-* enables its gmac0 + mdio nodes (internal EPHY).
  */
 /dts-v1/;

@@ -55,8 +55,14 @@ start() {
 	# <device>=<reg>:<fmux>[,<reg>:<fmux>...] so a new UART can be added
 	# without touching this script. uart_mux=no (or the older
 	# uart1_mux=no) keeps the pads untouched.
+	#
+	# S30pinmux owns the pads on an image with the Pins tab: it routes them
+	# for the saved assignment (the board's pin map) and leaves its status
+	# file behind. Only without that file does this older table apply.
 	mux_off=$(cfg uart_mux); [ -n "$mux_off" ] || mux_off=$(cfg uart1_mux)
-	if [ "$mux_off" != "no" ]; then
+	if [ -e /run/rnsbox-pins.status ]; then
+		:
+	elif [ "$mux_off" != "no" ]; then
 		pins=$(awk -F= -v d="$device" \
 			'$1 ~ "^[ 	]*" d "[ 	]*$" { print $2 }' \
 			/etc/rnsbox/uart-pins.conf 2>/dev/null | tail -1)
