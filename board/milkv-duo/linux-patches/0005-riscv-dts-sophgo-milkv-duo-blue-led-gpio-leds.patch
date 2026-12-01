@@ -1,0 +1,29 @@
+From: rnsbox <rnsbox@localhost>
+Subject: [PATCH] riscv: dts: sophgo: milkv-duo: the state LED as a gpio-leds device
+
+The board's LED is driven by the kernel (LEDS_GPIO), so the portal's
+LED setting never writes the GPIO data register from user space: on these
+SoCs a heartbeat through /dev/mem rewrote the whole register and
+dropped WL_REG_ON of the AIC8800 with it. The pad mux still comes from
+S33led.
+---
+--- a/arch/riscv/boot/dts/sophgo/cv1800b-milkv-duo.dts
++++ b/arch/riscv/boot/dts/sophgo/cv1800b-milkv-duo.dts
+@@ -186,3 +186,17 @@
+ 		spi-max-frequency = <10000000>;
+ 	};
+ };
++
++/ {
++	/* The blue state LED; the Pins tab's LED setting (led.py) drives it,
++	 * the pad is muxed to GPIO from user space (S33led). */
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			label = "milkv-duo:blue:status";
++			gpios = <&portc 24 GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++};

@@ -768,12 +768,9 @@
    "addr": "0x03001074",
    "val": 3
   },
-  "gpio": {
-   "data_addr": "0x03020000",
-   "oe_addr": "0x03020004",
-   "bit": 29,
-   "oe_output_value": 1
-  }
+  "sysfs": [
+   "milkv-duo-s:blue:status"
+  ]
  },
  "drawing": {
   "crop": false,

@@ -14,12 +14,17 @@ tab draws the board from:
     led.sysfs  names of a Linux LED class device (/sys/class/leds/<name>):
                the kernel drives the pin
     led.gpio   {data_addr, bit[, oe_addr[, oe_output_value]]}: the output
-               register is written through /dev/mem, the way the portal
-               routes the header pads (Sophgo boards, whose pinctrl driver
-               never switches a pad to GPIO)
+               register is written through /dev/mem. Only for a kernel
+               without an LED class device for the LED: on the Sophgo SoCs
+               every write through /dev/mem from a cacheable mapping takes
+               the whole register with it - the heartbeat on a bank A bit
+               dropped WL_REG_ON of the AIC8800, and the WiFi with it
+               (2026-11-30, Duo Module 01 EVB). Their LED is a gpio-leds
+               device in the device tree: led.sysfs.
     led.mux    {addr, val[, shift, mask]}: the pad's function register, set
-               first so that the LED's pad really is a GPIO; put back when
-               the helper stops (32-bit register, one field in it)
+               first so that the LED's pad really is a GPIO (the Sophgo
+               pinctrl driver does not switch a pad to GPIO on request); put
+               back when the helper stops. Written once, through devmem.
     led.active_low
                the LED lights while the output is low (gpio only; the kernel
                knows the polarity of an LED class device)
@@ -32,8 +37,10 @@ Usage: led.py --map <pin map> [--mode <mode>] [--conf <file>] [--pidfile <path>]
 import glob
 import json
 import os
+import shutil
 import signal
 import struct
+import subprocess
 import sys
 import time
 
@@ -136,8 +143,10 @@ class Registers:
         # Sophgo rv64 kernels /dev/mem maps cacheable, and a store to one
         # register writes its whole cache line back from stale data: the
         # heartbeat on a bank A bit dropped WL_REG_ON (A15) on the way, so the
-        # AIC8800 never left reset (2026-11-30, Duo Module 01 EVB). pread and
-        # pwrite go through the kernel's own uncached mapping, like devmem.
+        # AIC8800 never left reset (2026-11-30, Duo Module 01 EVB). Nothing
+        # on those boards takes this path any more: their LED is a gpio-leds
+        # device, and the pad mux goes through devmem. (There, read() and
+        # write() on /dev/mem answer EFAULT - this is for the others.)
         if self.fd is not None or not self.addrs:
             return
         self.fd = os.open(os.environ.get("RNSBOX_DEVMEM", "/dev/mem"), os.O_RDWR | os.O_SYNC)
@@ -151,7 +160,11 @@ class Registers:
 
 class PadMux:
     """The LED's pad switched to its GPIO function; back to what it was
-    when the helper stops."""
+    when the helper stops. One register, written twice in the helper's life
+    (claim and restore), through busybox devmem where there is one: the
+    init scripts' way, and the only one that reaches the pad registers on
+    the Sophgo rv64 kernels - read() and write() on /dev/mem answer EFAULT
+    there, and its mmap is cacheable."""
 
     def __init__(self, regs, m):
         self.regs = regs
@@ -160,20 +173,33 @@ class PadMux:
         self.mask = int(m.get("mask", 0xff)) << self.shift
         self.val = (num(m.get("val", 0)) << self.shift) & self.mask
         self.before = None
-        regs.need(self.addr)
+        self.devmem = shutil.which("devmem")
+        if not self.devmem:
+            regs.need(self.addr)
+
+    def rd(self):
+        if self.devmem:
+            out = subprocess.run([self.devmem, "0x%08x" % self.addr], capture_output=True, text=True)
+            return int(out.stdout.strip() or "0", 16)
+        return self.regs.rd(self.addr)
+
+    def wr(self, value):
+        if self.devmem:
+            subprocess.run([self.devmem, "0x%08x" % self.addr, "32", str(value)], capture_output=True)
+        else:
+            self.regs.wr(self.addr, value)
 
     def claim(self):
-        now = self.regs.rd(self.addr)
+        now = self.rd()
         self.before = now & self.mask
-        self.regs.wr(self.addr, (now & ~self.mask) | self.val)
+        self.wr((now & ~self.mask) | self.val)
 
     def set(self, on):
         pass
 
     def restore(self):
         if self.before is not None:
-            now = self.regs.rd(self.addr)
-            self.regs.wr(self.addr, (now & ~self.mask) | self.before)
+            self.wr((self.rd() & ~self.mask) | self.before)
             self.before = None
 
 

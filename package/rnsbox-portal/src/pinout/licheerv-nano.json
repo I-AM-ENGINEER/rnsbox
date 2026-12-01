@@ -655,12 +655,9 @@
    "addr": "0x03001038",
    "val": 3
   },
-  "gpio": {
-   "data_addr": "0x03020000",
-   "oe_addr": "0x03020004",
-   "bit": 14,
-   "oe_output_value": 1
-  }
+  "sysfs": [
+   "licheerv-nano:blue:user"
+  ]
  },
  "drawing": {
   "w": 229,

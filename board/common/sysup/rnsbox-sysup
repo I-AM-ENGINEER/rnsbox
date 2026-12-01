@@ -169,8 +169,11 @@ def log(msg):
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
     except OSError:
         pass
-    print(msg)
-    sys.stdout.flush()
+    try:
+        print(msg)
+        sys.stdout.flush()
+    except OSError:
+        pass            # a closed or full stdout is no reason to fail a stage
 
 
 def free_bytes(path):
