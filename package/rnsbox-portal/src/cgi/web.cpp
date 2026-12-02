@@ -51,13 +51,35 @@ std::string replace_all(std::string s, const std::string& from, const std::strin
     return s;
 }
 
-bool run_init(const char* name, const char* arg) {
+// The init script's own last "<name>: ..." line is the real failure reason
+// (refused start, stale pidfile, lock still held, ...); scripts print nothing
+// on success, so an empty result is normal there.
+static std::string init_reason(const std::string& name, const util::RunResult& r) {
+    if (r.timed_out) return "did not answer in time (see /var/log/messages)";
+    std::string tag = name + ":";
+    std::string found, line;
+    size_t p = 0;
+    while ((p = r.out.find(tag, p)) != std::string::npos) {
+        size_t e = r.out.find('\n', p);
+        if (e == std::string::npos) e = r.out.size();
+        line = util::trim(r.out.substr(p + tag.size(), e - p - tag.size()));
+        if (!line.empty()) found = line;
+        p = e;
+    }
+    if (found.size() > 160) found.resize(160);
+    return found;
+}
+
+bool run_init(const char* name, const char* arg, std::string* reason) {
+    if (reason) reason->clear();
 #ifdef _WIN32
     // No sysvinit here: the supervisor owns rnsd and no-ops the rest.
     return supervisor::run_init(name, arg);
 #else
     std::string path = std::string("/etc/init.d/") + name;
-    return util::run({path, arg}, "", 25).exit_code == 0;
+    util::RunResult r = util::run({path, arg}, "", 25);
+    if (reason) *reason = init_reason(name, r);
+    return r.exit_code == 0;
 #endif
 }
 

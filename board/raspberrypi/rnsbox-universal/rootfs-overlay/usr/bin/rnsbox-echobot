@@ -25,7 +25,10 @@
 # client interface RNS gave us reconnects on its own.
 #
 # Forced announce: the portal runs `S87echobot announce`, which sends SIGUSR1;
-# the announce loop picks it up within its 1 s tick.
+# the announce loop picks it up within its 1 s tick. The SIGUSR1/SIGTERM
+# handlers are registered before the shared-instance wait, so an announce or
+# a stop arriving early is deferred, not fatal (default dispositions would
+# kill the process during that window).
 #
 # Status for the portal: /var/lib/rnsbox-echobot/state.json (atomic rewrites),
 # read directly by the CGI, plus a per-peer traffic snapshot in /run (tmpfs —
@@ -53,6 +56,8 @@ import time
 CONF_PATH = "/etc/rnsbox/echobot.conf"
 STATE_DIR = "/var/lib/rnsbox-echobot"
 IDENTITY_PATH = os.path.join(STATE_DIR, "identity.pem")
+# Where the portal can read the bot's public key for the LXMF QR code.
+PUBKEY_PATH = "/www/echobot_pubkey.txt"
 STATE_PATH = os.path.join(STATE_DIR, "state.json")
 # Per-peer counters are RAM-only: a couple hundred KB at most, written to
 # tmpfs (never the SD card) and simply gone after a restart.
@@ -372,17 +377,40 @@ def main():
     os.makedirs(STATE_DIR, exist_ok=True)
     state = State()
     peers = Peers()
+
+    # Signal handlers go up before anything that can wait: the portal's
+    # "Announce now" (S87echobot announce -> SIGUSR1) and a stop can both land
+    # while rnsd's shared instance is still down. With the default dispositions
+    # that window killed the process outright — the announce click ended the
+    # waiting bot and the next click read "not running" over the corpse.
+    announce_wanted = threading.Event()
+    stop_wanted = threading.Event()
+
+    def on_usr1(signum, frame):
+        announce_wanted.set()   # an early announce fires once the bot is up
+
+    def on_term(signum, frame):
+        stop_wanted.set()
+
+    signal.signal(signal.SIGUSR1, on_usr1)
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGINT, on_term)
+
     state.set(status="waiting", detail="waiting for rnsd's shared instance",
               name_base=effective_name(conf), interval=conf["interval"],
               started_at=int(time.time()))
 
     # ---- wait for rnsd's shared instance (S82rnsd may still be starting) ----
     waited = 0
-    while not shared_instance_up():
+    while not shared_instance_up() and not stop_wanted.is_set():
         if waited % 60 == 0:
             log("waiting for rnsd's shared instance (" + str(waited) + "s)")
         time.sleep(1)
         waited += 1
+    if stop_wanted.is_set() and not shared_instance_up():
+        state.set(status="stopped", detail="stopped while waiting for rnsd")
+        log("stopped while waiting for rnsd's shared instance")
+        return 0
     log("rnsd's shared instance is up (waited " + str(waited) + "s)")
 
     import RNS
@@ -408,6 +436,20 @@ def main():
         os.replace(tmp, IDENTITY_PATH)
         log("new identity created at " + IDENTITY_PATH)
 
+    # Publish the public key for the LXMF QR code: LXMF clients (Columba
+    # first) scan "lxma://<address>:<public_key>" and cannot build a contact
+    # from the bare address. The key is public by design (it travels in every
+    # announce), so a world-readable copy in the docroot is safe.
+    try:
+        tmp = PUBKEY_PATH + ".tmp"
+        with open(tmp, "w", encoding="ascii") as f:
+            f.write(identity.get_public_key().hex() + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, PUBKEY_PATH)
+        log("published the public key for the LXMF QR code")
+    except Exception as e:
+        log("could not publish the public key: " + repr(e))
+
     # The announced name is exactly the configured name — no auto-appended
     # suffix (the LXMF address already tells bots apart).
     display_name = effective_name(conf)
@@ -425,8 +467,8 @@ def main():
         log("FATAL: could not register the LXMF delivery destination")
         return 1
 
-    announce_wanted = threading.Event()
-    stop_wanted = threading.Event()
+    # announce_wanted/stop_wanted exist since the top of main (their handlers
+    # had to be live before the shared-instance wait); replies is receive-side.
     replies = queue.Queue()
 
     def on_message(lxmessage):
@@ -555,15 +597,9 @@ def main():
                 log("echo to " + srchex + " failed: " + repr(e))
                 state.bump("echo_fail")
 
-    def on_usr1(signum, frame):
-        announce_wanted.set()
-
-    def on_term(signum, frame):
-        stop_wanted.set()
-
-    signal.signal(signal.SIGUSR1, on_usr1)
-    signal.signal(signal.SIGTERM, on_term)
-    signal.signal(signal.SIGINT, on_term)
+    # usr1/term handlers were registered at the top of main, before the
+    # shared-instance wait; a USR1 that arrived since then fires on this
+    # loop's first tick.
 
     for t in (threading.Thread(target=announce_loop, daemon=True),
               threading.Thread(target=echo_worker, daemon=True)):

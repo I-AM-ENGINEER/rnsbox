@@ -264,7 +264,9 @@ std::string echobot_cards(const std::string& base) {
 
     // Status badge. The daemon's own status word is trusted only while it is
     // actually running; "stopped" wins otherwise (a stale state.json from a
-    // previous run must not read as live).
+    // previous run must not read as live). A word other than running/stopped
+    // shows next to the badge in both cases — while alive it says WHERE the
+    // daemon is stuck (waiting for rnsd), when dead it is the last state.
     std::string badge;
     if (running)
         badge = "<span class=\"badge ok\">running</span>";
@@ -272,8 +274,9 @@ std::string echobot_cards(const std::string& base) {
         badge = "<span class=\"badge\">disabled</span>";
     else
         badge = "<span class=\"badge warn\">stopped</span>";
-    if (!running && !status.empty() && status != "running" && status != "stopped")
-        badge += " <span class=\"muted\">(last state: " + E(status) + (detail.empty() ? "" : ": " + detail) + ")</span>";
+    if (!status.empty() && status != "running" && status != "stopped")
+        badge += " <span class=\"muted\">(" + std::string(running ? "state: " : "last state: ") +
+                 E(status) + (detail.empty() ? "" : ": " + detail) + ")</span>";
 
     // The address doubles as a QR trigger: base.html owns the modal and the
     // vendored QR drawer, so one markup serves every page showing the bot.
@@ -325,6 +328,8 @@ std::string echobot_dashboard_card(const std::string& base) {
 
     std::string state = util::read_file(ECHOBOT_STATE, 65536);
     bool running = echobot_running();
+    std::string status = json_str(state, "status");
+    std::string detail = json_str(state, "detail");
     std::string dest   = json_str(state, "dest_hash");
     std::string dname  = json_str(state, "display_name");
     long last_announce = json_num(state, "last_announce");
@@ -335,6 +340,9 @@ std::string echobot_dashboard_card(const std::string& base) {
     std::string badge = running
         ? "<span class=\"badge ok\">running</span>"
         : "<span class=\"badge warn\">stopped</span>";
+    if (!status.empty() && status != "running" && status != "stopped")
+        badge += " <span class=\"muted\">(" + std::string(running ? "state: " : "last state: ") +
+                 E(status) + (detail.empty() ? "" : ": " + detail) + ")</span>";
 
     std::string addr = dest.empty()
         ? "<span class=\"muted\">not created yet</span>"
@@ -490,23 +498,24 @@ void echobot_toggle(const Request& req, Response& res) {
 void echobot_announce(const Request& req, Response& res) {
     bool json = req.query.find("json=1") != std::string::npos;
     if (!web::require_auth(req, res, json)) return;
-    bool ok = web::run_init("S87echobot", "announce");
+    std::string reason;
+    bool ok = web::run_init("S87echobot", "announce", &reason);
+    // The script's own line tells refused announces apart (not running / the
+    // action lock still held by a restart / could not signal) — never report
+    // one blanket "not running" for every failure again.
+    std::string msg = ok
+        ? std::string("Announce sent — the last-announce time updates on the next refresh.")
+        : "Announce not sent — " + (reason.empty()
+              ? std::string("the bot service refused the request; see /var/log/messages.")
+              : reason + ".");
     if (json) {
         res.content_type = "application/json";
         res.body = std::string("{\"ok\":") + (ok ? "true" : "false") +
-                   ",\"message\":\"" +
-                   http::json_escape(ok ? std::string("Announce sent.")
-                                        : std::string("Announce not sent — the bot is not running. Enable it first.")) +
-                   "\"}";
+                   ",\"message\":\"" + http::json_escape(msg) + "\"}";
         return;
     }
-    if (!ok) {
-        render::redirect_flash(res, eb_redirect(), "error",
-            "Announce not sent — the bot is not running. Enable it first.");
-        return;
-    }
-    render::redirect_flash(res, eb_redirect(), "success",
-        "Announce sent — the last-announce time updates on the next refresh.");
+    render::redirect_flash(res, eb_redirect(),
+        ok ? "success" : "error", msg);
 }
 
 void echobot_restart(const Request& req, Response& res) {

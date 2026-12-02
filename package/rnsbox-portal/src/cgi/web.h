@@ -25,7 +25,14 @@ bool is_local_next(const std::string& next);
 std::string replace_all(std::string s, const std::string& from, const std::string& to);
 
 // Run `/etc/init.d/<name> <arg>` (no shell). Returns true on exit 0.
-bool run_init(const char* name, const char* arg = "restart");
+// The two-arg form with a non-null `reason` also fetches the script's own
+// diagnostic: its last "<name>: ..." output line (e.g. "not running - no
+// announce sent (start it first)"), empty when the script said nothing —
+// one blanket failure message for every mode lies about most of them.
+bool run_init(const char* name, const char* arg, std::string* reason);
+inline bool run_init(const char* name, const char* arg = "restart") {
+    return run_init(name, arg, nullptr);
+}
 
 // Emit a small JSON {"ok":true} / {"ok":false,"error":"..."} result.
 void json_ok(http::Response& res);
