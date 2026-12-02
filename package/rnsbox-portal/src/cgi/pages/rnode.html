@@ -78,8 +78,13 @@
     if (!port) { out('No serial port selected.'); return; }
     out('Working…');
     document.getElementById('rnode-display').hidden = true;
-    fetch(BASE + '/rnode/action?port=' + encodeURIComponent(port) + '&do=' + encodeURIComponent(what),
-          {credentials:'same-origin', cache:'no-store'})
+    // POST like the Pair button: the action changes the modem, and the portal
+    // answers a GET on it with 405 (a cross-site top-level GET carries the cookie).
+    fetch(BASE + '/rnode/action', {
+      method:'POST', credentials:'same-origin', cache:'no-store',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'port=' + encodeURIComponent(port) + '&do=' + encodeURIComponent(what)
+    })
       .then(function(r){ return r.json(); })
       .then(function(j){
         if (what === 'display' && j && j.ok && j.image) {

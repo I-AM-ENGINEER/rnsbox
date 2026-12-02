@@ -60,7 +60,7 @@ void parse_cookies(const std::string& s, std::map<std::string, std::string>& out
 // Read the CGI environment + (for POST) stdin into a Request. Enforces MAX_BODY.
 Request read_request();
 
-// CSRF gate for state-changing requests (main.cpp applies it to every non-GET/
+// CSRF gate for state-changing requests (dispatch.cpp applies it to every non-GET/
 // HEAD request, i.e. every POST). The request's own origin must be this box as
 // the browser addressed it (<request scheme>://<Host>; http:// only, since there
 // is no TLS listener):
@@ -70,7 +70,7 @@ Request read_request();
 //                         on every POST), and SameSite=Lax already keeps the
 //                         session cookie off cross-site POSTs.
 // Host compare is case-insensitive and ignores the request scheme's default port.
-// Host itself is client-supplied, so main.cpp accepts only an IP literal (or
+// Host itself is client-supplied, so dispatch.cpp accepts only an IP literal (or
 // exactly "localhost") first (host_is_literal): Origin == Host alone is
 // satisfied by a DNS-rebinding page.
 bool same_origin(const Request& r);

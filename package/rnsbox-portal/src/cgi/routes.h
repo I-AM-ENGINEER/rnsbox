@@ -1,4 +1,4 @@
-// routes.h — feature route handlers (dispatched from main.cpp).
+// routes.h — feature route handlers (routed by dispatch.cpp).
 // Pages are server-rendered (render::layout); form POSTs are POST-redirect-GET
 // (render::redirect_flash); a few endpoints stay JSON for the pages' AJAX.
 #ifndef RNSBOX_ROUTES_H

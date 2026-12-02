@@ -9,7 +9,7 @@
 // decode is needed — a tiny HTTP/1.0 client (connect, send, read-to-close) does
 // the whole job with no libcurl/zlib. The modem page's own fetch('/api/..')
 // calls are rewritten to '<base>/modem/api/..' so they stay under the portal.
-// Both routes are served only on the separate modem port (main.cpp MODEM_PORT,
+// Both routes are served only on the separate modem port (dispatch.cpp MODEM_PORT,
 // :8081), so the modem's scripts run in their own origin, not the portal's.
 #include "routes.h"
 #include "web.h"
@@ -119,7 +119,7 @@ std::string header_safe(const std::string& v, size_t max_len = 128) {
 // The modem's read endpoints: get_* and the *_cfg config reads (a plain word).
 // Everything else (reboot, default_rst, reset_stat, telemetry_send, ota_*) is an
 // action, and the modem UI only ever POSTs those (and the *_cfg saves). Only
-// non-GET requests are same-origin checked (main.cpp), and SameSite=Lax still
+// non-GET requests are same-origin checked (dispatch.cpp), and SameSite=Lax still
 // sends the session cookie on a cross-site top-level GET. So a GET for an action
 // would let a plain link fire it with the admin session (finding #1).
 bool modem_read_ep(const std::string& e) {

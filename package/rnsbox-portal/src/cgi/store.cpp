@@ -136,7 +136,7 @@ bool add_portforward(const PortForward& pf, std::string& err) {
     if (!conf_value_ok(pf.comment)) { err = "comment must not contain line breaks or control characters"; return false; }
     // WAN ports the box serves itself. Prerouting DNAT runs before INPUT, so a
     // forward would silently take them over. The portal's cross-port redirects
-    // (main.cpp MODEM_PORT) would then send the admin, session cookie included
+    // (dispatch.cpp MODEM_PORT) would then send the admin, session cookie included
     // (cookies aren't port-scoped), to the forward's target.
     if (pf.proto == "tcp" && pf.wan_port == 8081) { err = "WAN tcp 8081 is reserved for the HaLow modem page"; return false; }
     if (pf.proto == "tcp" && pf.wan_port == 80)
@@ -475,8 +475,10 @@ bool write_rnstime(const RnsTimeConfig& c, std::string& err) {
     }
     char* end = nullptr;
     double threshold = strtod(c.step_threshold.c_str(), &end);
+    // !(a <= x <= b), spelled so NaN ("nan") is refused too: strtod accepts it
+    // and both range tests are false for it.
     if (c.step_threshold.empty() || !end || *end != '\0' ||
-        threshold < 0.0 || threshold > 3600.0) {
+        !(threshold >= 0.0 && threshold <= 3600.0)) {
         err = "step threshold must be a number between 0 and 3600 seconds";
         return false;
     }

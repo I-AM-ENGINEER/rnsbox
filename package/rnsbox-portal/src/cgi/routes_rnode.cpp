@@ -60,8 +60,10 @@ void rnode_serial(const Request& req, Response& res) {
 void rnode_action(const Request& req, Response& res) {
     if (!web::require_auth(req, res, true)) return;
     res.content_type = "application/json";
-    std::string port = util::trim(req.a("port"));
-    std::string what = util::trim(req.a("do"));
+    // POST-only (dispatch.cpp POST_ONLY): it reconfigures and pairs the modem,
+    // and SameSite=Lax still sends the cookie on a top-level cross-site GET.
+    std::string port = util::trim(req.f("port"));
+    std::string what = util::trim(req.f("do"));
     if (!valid_port(port) || !valid_action(what)) {
         res.body = "{\"ok\":false,\"output\":\"invalid request\"}";
         return;

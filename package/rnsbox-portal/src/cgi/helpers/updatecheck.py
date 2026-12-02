@@ -393,8 +393,17 @@ def _vtuple(v):
     return tuple(out)
 
 
+# PEP 440 pre-/dev-release marker: '1.6.0rc1', '1.6.0b2', '1.6.0.dev1', ...
+_PRERELEASE = re.compile(r"(?:a|b|c|rc|alpha|beta|pre|preview|dev)[-_.]?[0-9]", re.I)
+
+
+def _prerelease(v):
+    """A pre-release is never offered, let alone installed: stable only."""
+    return bool(_PRERELEASE.search(str(v or "")))
+
+
 def _newer(latest, installed):
-    if not latest or not installed:
+    if not latest or not installed or _prerelease(latest):
         return False
     return _vtuple(latest) > _vtuple(installed)
 
@@ -442,6 +451,8 @@ def _simple_release(host, index, pkg=PKG, timeout=TIMEOUT):
         if not m:
             continue
         ver = m.group(0)[:-1]
+        if _prerelease(ver):        # a mirror lists every upload, betas included
+            continue
         if best is not None and _vtuple(ver) <= _vtuple(best["version"]):
             continue
         sha = frag[7:] if frag.startswith("sha256=") else None
@@ -897,6 +908,14 @@ def install_downloaded(pkg=PKG):
         with tarfile.open(ROLLBACK_TAR, "w") as tf:
             for p in remove:
                 tf.add(p, arcname=os.path.relpath(p, site))
+        # The rollback must survive a power cut right after the old tree is
+        # cleared, so get the tar out of the page cache first (nothing below
+        # has been touched yet: a failing fsync stops here with no change).
+        fd = os.open(ROLLBACK_TAR, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
         # Last exit before the tree is touched: past this point the rest must
         # fit in APPLY_BUDGET, rollback included (see POST_CLEAR_WORST).
         if time.monotonic() - t0 > APPLY_BUDGET - POST_CLEAR_WORST:

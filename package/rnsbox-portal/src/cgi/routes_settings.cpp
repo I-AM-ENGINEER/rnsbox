@@ -79,7 +79,8 @@ static std::string rtc_html(const sysinfo::Rtc& rtc) {
 // ---- SSH card fragments ----
 
 static bool ssh_running() {
-    util::RunResult pid = util::run({"/bin/pidof", "sshd"}, "", 5, 4096);
+    // sshd (OpenSSH) or dropbear (the 64 MB ht-hd01 image): pidof matches any name.
+    util::RunResult pid = util::run({"/bin/pidof", "sshd", "dropbear"}, "", 5, 4096);
     return pid.exit_code == 0 && !util::trim(pid.out).empty();
 }
 

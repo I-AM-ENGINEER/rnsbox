@@ -9,7 +9,7 @@
 //    replacing the live one, so logging in from a phone does not kick the
 //    desktop out. (The RTC-less box also boots at 1970; expiry arithmetic on
 //    a wall clock was unreliable, which is why there is none.)
-//  * CSRF    : mutating routes are POST-only (main.cpp answers anything else
+//  * CSRF    : mutating routes are POST-only (dispatch.cpp answers anything else
 //    with 405 before the handler runs) and every POST must pass a same-origin
 //    Origin/Referer check (http::same_origin); on top of that the cookie is
 //    SameSite=Lax, so browsers won't attach it to a cross-site POST. No token

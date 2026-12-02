@@ -392,7 +392,10 @@ def cmd_tick():
     dev = due[0]                     # one device per tick, never the whole fleet
     key = dev.get("mac") or dev.get("ip")
 
-    print("updating %s (%s) to %s" % (key, dev.get("ip"), st["tag"]))
+    # latest["tag"], not st["tag"]: the state file has no top-level tag since
+    # the schedules became per-device (plan() writes st["latest"]).
+    tag = latest["tag"]
+    print("updating %s (%s) to %s" % (key, dev.get("ip"), tag))
     dev["state"] = "updating"
     dev["attempted"] = now()
     dev["error"] = ""
@@ -400,7 +403,7 @@ def cmd_tick():
 
     rc, err = 1, ""
     try:
-        halow_fw.fetch(st["tag"], OTA_IMAGE)
+        halow_fw.fetch(tag, OTA_IMAGE)
         rc = subprocess.call(
             [PORTAL, "halow-ota", OTA_IMAGE, dev["ip"]], timeout=900)
     except Exception as exc:  # noqa: BLE001
@@ -408,10 +411,10 @@ def cmd_tick():
 
     dev = st["devices"].get(key, dev)
     if rc == 0:
-        dev.update({"state": "current", "installed": st["tag"],
-                    "tag": st["tag"], "scheduled": 0, "eligible": 0,
+        dev.update({"state": "current", "installed": tag,
+                    "tag": tag, "scheduled": 0, "eligible": 0,
                     "error": "", "last_update": now()})
-        print("updated %s to %s" % (key, st["tag"]))
+        print("updated %s to %s" % (key, tag))
     else:
         dev.update({"state": "failed", "scheduled": now() + RETRY,
                     "error": err or "firmware update failed"})

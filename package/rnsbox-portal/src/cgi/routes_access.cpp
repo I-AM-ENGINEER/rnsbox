@@ -328,11 +328,11 @@ std::string access_cards(const std::string& base) {
         bool active = g.revoked == 0;
         std::string acts;
         if (active) {
-            acts += "<form class=\"inline\" method=\"post\" action=\"" + access_redirect() +
-                    "/reissue\"><input type=\"hidden\" name=\"hash\" value=\"" + g.hash +
+            acts += "<form class=\"inline\" method=\"post\" action=\"" + web::base() +
+                    "/access/reissue\"><input type=\"hidden\" name=\"hash\" value=\"" + g.hash +
                     "\"><button type=\"submit\" class=\"btn\">Revoke &amp; re-issue</button></form> ";
-            acts += "<form class=\"inline\" method=\"post\" action=\"" + access_redirect() +
-                    "/revoke\"><input type=\"hidden\" name=\"hash\" value=\"" + g.hash +
+            acts += "<form class=\"inline\" method=\"post\" action=\"" + web::base() +
+                    "/access/revoke\"><input type=\"hidden\" name=\"hash\" value=\"" + g.hash +
                     "\"><button type=\"submit\" class=\"btn\">Revoke</button></form>";
         }
         rows += "<tr><td class=\"mono\">" + E(g.hash.substr(0, 16)) + "&hellip;</td>" +
@@ -353,8 +353,8 @@ std::string access_cards(const std::string& base) {
         std::string shown = h.size() > 16 ? E(h.substr(0, 16)) + "&hellip;" : E(h);
         manual_rows += "<tr><td class=\"mono\">" + shown +
                        "</td><td>" +
-                       "<form class=\"inline\" method=\"post\" action=\"" + access_redirect() +
-                       "/revoke\"><input type=\"hidden\" name=\"hash\" value=\"" + h +
+                       "<form class=\"inline\" method=\"post\" action=\"" + web::base() +
+                       "/access/revoke\"><input type=\"hidden\" name=\"hash\" value=\"" + h +
                        "\"><button type=\"submit\" class=\"btn\">Revoke</button></form>" +
                        "</td></tr>";
     }

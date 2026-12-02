@@ -98,7 +98,7 @@ std::string generate(const std::vector<std::string>& wans, const std::vector<std
     if (!openports.empty()) {
         std::map<std::string, std::set<int>> pp;   // proto -> sorted unique ports
         for (const auto& op : openports) pp[op.proto].insert(op.port);
-        // The HaLow modem page is the same portal on a second uhttpd port (main.cpp
+        // The HaLow modem page is the same portal on a second uhttpd port (dispatch.cpp
         // MODEM_PORT, S81router -p :8081): opening the web UI (tcp 80) on the WAN
         // opens it too, so the "Open modem web UI" link keeps working from the WAN.
         if (pp.count("tcp") && pp["tcp"].count(80)) pp["tcp"].insert(8081);
