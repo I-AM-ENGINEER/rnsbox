@@ -172,17 +172,28 @@ strong { font-weight: 600; }
   display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .lora-calc .lora-note { flex-basis: 100%; margin: 0; font-size: 12px; max-width: none; text-align: justify; hyphens: auto; }
 
-/* Cards flow like a masonry wall: as many columns of at least 280px as the
-   page has room for, each card as tall as its own content, and the next card
-   slides under the shortest end instead of leaving a hole in its grid row.
-   A grid with one row height left the gaps under short cards (LAN bridge
-   next to System). */
+/* Dashboard cards in bands: as many columns of at least 280px as the page
+   has room for, and every band as tall as its tallest column - short cards
+   stack inside a column next to a tall one (LAN bridge and USB-NCM under
+   nothing, beside System) instead of leaving a hole under themselves. The
+   page script measures the cards and builds .cards-row / .cards-col. */
 .cards {
-  column-width: 280px;
-  column-gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
 }
+.cards-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 14px;
+}
+.cards-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cards-col > .card:last-child { flex: 1 1 auto; }
 .cards .card {
-  margin: 0 0 14px;
+  min-width: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
   break-inside: avoid;

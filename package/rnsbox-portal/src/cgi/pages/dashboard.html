@@ -97,6 +97,55 @@ __HALOW_SCRIPT__
       return '<span class="badge">'+esc(st)+'</span>';
     return '<span class="badge err">'+esc(st)+'</span>';
   }
+  // Cards go into bands as tall as their tallest column. The cards are put
+  // back directly under .cards (a plain grid there, each as tall as its
+  // content), measured, and packed in order: into the most filled column
+  // where the card still fits under the tallest of the band (small cards
+  // stack beside a tall one), else into an empty one; a band closes once
+  // every column has a card and the next one fits nowhere. The last card of
+  // a column takes the leftover height (its Manage link drops to the bottom).
+  var GAP=14, MINW=280, box=document.querySelector('.cards'), all=null;
+  function relayout(){
+    if(!box) return;
+    var n=Math.max(1, Math.floor((box.clientWidth+GAP)/(MINW+GAP)));
+    if(!all) all=[].slice.call(box.querySelectorAll(':scope > .card'));
+    if(!all.length) return;
+    box.style.setProperty('--cols', n);
+    [].slice.call(box.querySelectorAll('.cards-row')).forEach(function(r){ box.removeChild(r); });
+    all.forEach(function(c){ box.appendChild(c); });
+    var h=all.map(function(c){ return c.hidden ? 0 : c.offsetHeight; });
+    var rows=[], cols=[], heights=[], tallest=0;
+    function band(){ cols=[]; heights=[]; for(var k=0;k<n;k++){ cols.push([]); heights.push(0); } tallest=0; }
+    function close(){ rows.push(cols); band(); }
+    function place(c, hi){
+      var fit=-1, short=0;
+      for(var k=0;k<n;k++){
+        if(heights[k]<heights[short]) short=k;
+        if(heights[k]+hi<=tallest && (fit<0 || heights[k]>heights[fit])) fit=k;
+      }
+      if(fit<0 && cols[short].length){ close(); return place(c, hi); }
+      var k=fit<0 ? short : fit;
+      cols[k].push(c); heights[k]+=hi+GAP;
+      if(heights[k]>tallest) tallest=heights[k];
+    }
+    band();
+    all.forEach(function(c, i){
+      if(h[i]) place(c, h[i]);
+    });
+    if(cols[0].length) rows.push(cols);
+    rows.forEach(function(rc){
+      var row=document.createElement('div'); row.className='cards-row';
+      rc.forEach(function(cc){
+        var col=document.createElement('div'); col.className='cards-col';
+        cc.forEach(function(c){ col.appendChild(c); });
+        row.appendChild(col);
+      });
+      box.appendChild(row);
+    });
+  }
+  if(box && window.ResizeObserver)
+    new ResizeObserver(relayout).observe(box);
+  window.addEventListener("resize", relayout);
   function patch(d){
     var s=d.sys||{}, m=s.mem||{}, wif=d.wan_if||{}, lif=d.lan_if||{}, rn=d.rnsd||{}, up=d.update||{};
     setText('d-uptime', s.uptime||'');
@@ -120,7 +169,8 @@ __HALOW_SCRIPT__
     var sf=$('d-swap-fill');
     if(sf){ sf.style.width=sp+'%'; sf.className='meter-fill '+(sp>=90?'crit':sp>=75?'warn':'ok'); }
     // WiFi as the uplink is the WiFi STA card: the uplink card steps aside.
-    var wc=$('wan-card'); if(wc) wc.hidden=!!d.uplink_is_sta;
+    var wc=$('wan-card');
+    if(wc && wc.hidden!==!!d.uplink_is_sta){ wc.hidden=!!d.uplink_is_sta; relayout(); }
     if(d.wan_label) setText('d-wan-label', d.wan_label);
     setHTML('d-wan-state', stateBadge(wif.state));
     setText('d-wan-addr', (wif.addrs&&wif.addrs.length)?wif.addrs.join(', '):'(none)');
@@ -223,6 +273,7 @@ __HALOW_SCRIPT__
     if (document.hidden) return;
     refreshData();
   }
+  relayout();
   tick();
   setInterval(tick, 1000);
   if (document.getElementById('d-wifi-sta-state')) {
