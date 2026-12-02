@@ -179,7 +179,12 @@ EVB, 2026-12-02): the core is parked on fpll for every retune.
 +{
 +	return cpufreq_register_driver(&cv1800_cpufreq_driver);
 +}
-+subsys_initcall(cv1800_cpufreq_driver_init);
++/*
++ * The clock controller is a platform driver probed at device level; at
++ * subsys level the cpu0 clocks do not resolve yet and the registration
++ * would fail with -EPROBE_DEFER, leaving no policy at all.
++ */
++late_initcall_sync(cv1800_cpufreq_driver_init);
 +
 +static void __exit cv1800_cpufreq_driver_exit(void)
 +{
