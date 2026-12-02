@@ -1,0 +1,88 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] arm64: dts: sophgo: sg200x: clocks and OPPs for the A53
+
+The A53 counterpart of the riscv change: clk_a53 is fed by mpll or fpll,
+so the cv1800 cpufreq driver can retune mpll with the core parked on
+fpll. The steps are the ones verified on the C906 of the SG2000 Duo
+Module 01 EVB; the A53 itself has not been run through them yet, and
+its nominal rate is 1000 MHz.
+
+--- a/arch/arm64/boot/dts/sophgo/sg2000.dtsi
++++ b/arch/arm64/boot/dts/sophgo/sg2000.dtsi
+@@ -14,7 +14,7 @@
+ 		#address-cells = <1>;
+ 		#size-cells = <0>;
+ 
+-		cpu@0 {
++		cpu0: cpu@0 {
+ 			compatible = "arm,cortex-a53";
+ 			device_type = "cpu";
+ 			reg = <0>;
+@@ -32,6 +32,52 @@
+ 		};
+ 	};
+ 
++	cpu_opp_table: opp-table {
++		compatible = "operating-points-v2";
++
++		opp-100000000 {
++			opp-hz = /bits/ 64 <100000000>;
++		};
++		opp-125000000 {
++			opp-hz = /bits/ 64 <125000000>;
++		};
++		opp-150000000 {
++			opp-hz = /bits/ 64 <150000000>;
++		};
++		opp-187500000 {
++			opp-hz = /bits/ 64 <187500000>;
++		};
++		opp-200000000 {
++			opp-hz = /bits/ 64 <200000000>;
++		};
++		opp-250000000 {
++			opp-hz = /bits/ 64 <250000000>;
++		};
++		opp-500000000 {
++			opp-hz = /bits/ 64 <500000000>;
++		};
++		opp-750000000 {
++			opp-hz = /bits/ 64 <750000000>;
++		};
++		opp-850000000 {
++			opp-hz = /bits/ 64 <850000000>;
++		};
++		opp-1000000000 {
++			opp-hz = /bits/ 64 <1000000000>;
++		};
++		opp-1200000000 {
++			opp-hz = /bits/ 64 <1200000000>;
++		};
++		opp-1300000000 {
++			opp-hz = /bits/ 64 <1300000000>;
++		};
++		opp-1400000000 {
++			opp-hz = /bits/ 64 <1400000000>;
++		};
++		opp-1500000000 {
++			opp-hz = /bits/ 64 <1500000000>;
++		};
++	};
+ 	memory@80000000 {
+ 		device_type = "memory";
+ 		reg = <0x80000000 0x20000000>;	/* 512MiB */
+@@ -84,3 +130,14 @@
+ 		clock-frequency = <25000000>;
+ 	};
+ };
++
++/*
++ * clk_a53 comes from mpll (retuned by the cpufreq driver) or fpll;
++ * both are listed so that the driver can retune mpll with the core
++ * parked on fpll.
++ */
++&cpu0 {
++	clocks = <&clk CLK_A53>, <&clk CLK_MPLL>, <&clk CLK_FPLL>;
++	clock-names = "cpu", "mpll", "fpll";
++	operating-points-v2 = <&cpu_opp_table>;
++};

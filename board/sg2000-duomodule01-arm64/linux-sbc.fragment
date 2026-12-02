@@ -213,3 +213,10 @@ CONFIG_AHCI_ROCKCHIP=m
 
 # smaller Image for the router image
 CONFIG_CC_OPTIMIZE_FOR_SIZE=y
+
+# CPU frequency of the A53 (board/common patches 0008, 0009, 0012): the
+# cv1800 driver and every governor built in - the image installs no modules.
+# S04cpufreq picks ondemand; the Settings card sets the limits.
+CONFIG_SOPHGO_CV1800_CPUFREQ=y
+CONFIG_CPU_FREQ_GOV_POWERSAVE=y
+CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y

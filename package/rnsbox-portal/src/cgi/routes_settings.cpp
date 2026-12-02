@@ -184,7 +184,7 @@ static std::string usb_section_html(const UsbState& s) {
          "USB-NCM: <code>10.42.0.1</code> over the cable</label>\n";
     h += "    <label><input type=\"radio\" name=\"mode\" value=\"host\"" +
          std::string(host ? " checked" : "") + "> Host &mdash; the port drives USB devices "
-         "(flash drives, Huawei modems, RNode) through an OTG adapter; the USB-NCM link goes away</label>\n";
+         "(flash drives, RNode) through an OTG adapter; the USB-NCM link goes away</label>\n";
     h += "    <button type=\"submit\" class=\"btn-primary\">Save &amp; apply</button>\n  </form>\n";
     h += "  <p class=\"muted\">" + note + "</p>\n</section>\n";
     return h;
