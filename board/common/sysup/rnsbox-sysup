@@ -16,9 +16,9 @@ flash. Power cut anywhere -> the next boot finds the note and installs again.
 The boot partition (kernel, DTB, fip) is written last, when the rootfs is
 complete.
 
-What stays untouched: user and device state (see SKIP) and every config file
-whose content differs from the factory one (see CONFIG): the operator's
-settings are kept as they are.
+What stays untouched: user and device state (see SKIP), the operator's own
+files under /root, and every config file whose content differs from the
+factory one (see CONFIG): the operator's settings are kept as they are.
 
 Commands:
   status                print the state JSON (staging progress included)
@@ -64,7 +64,12 @@ P1 = "p1.img"
 TREE = "tree"                      # tree/rootfs and tree/boot
 
 # Trees the image carries but a running box owns: never read, never written.
-SKIP = ("dev", "proc", "sys", "tmp", "run", "media", "mnt", "home", "root",
+# Not /root: the SG200x images keep kernel-bound files there (the AIC8800
+# modules, wifi.sh). The files the image carries under /root are installed
+# like any other - a module must match the kernel - and the operator's own
+# files stay: only files of the image are written, and only files of the
+# previous image are ever removed.
+SKIP = ("dev", "proc", "sys", "tmp", "run", "media", "mnt", "home",
         "lost+found", "var")
 # Config: written only when it is missing or still byte-identical to the
 # factory file. A config the operator or the box changed is kept as it is.
