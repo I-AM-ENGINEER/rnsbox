@@ -1,0 +1,168 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] watchdog: dw_wdt: arm at probe on boards that ask for it
+
+A node with "snps,boot-timeout-sec" gets its watchdog started in probe,
+and it can no longer be stopped. The core feeds a hardware-running
+watchdog on its own, which would hide a boot that never reached its
+petter and a petter that died, so kicks are refused once userspace has
+let go, once boot-timeout-sec passed without userspace, and from a reboot
+on (a restart that hangs ends in a reset instead of a dark board).
+Boards without the property keep the mainline behaviour.
+
+--- a/drivers/watchdog/dw_wdt.c
++++ b/drivers/watchdog/dw_wdt.c
+@@ -24,6 +24,7 @@
+ #include <linux/module.h>
+ #include <linux/moduleparam.h>
+ #include <linux/of.h>
++#include <linux/reboot.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm.h>
+ #include <linux/reset.h>
+@@ -88,6 +89,12 @@
+ 	struct dw_wdt_timeout	timeouts[DW_WDT_NUM_TOPS];
+ 	struct watchdog_device	wdd;
+ 	struct reset_control	*rst;
++	/* Armed at probe ("snps,boot-timeout-sec"); see dw_wdt_may_kick() */
++	bool			boot_armed;
++	bool			fed;
++	bool			rebooting;
++	unsigned long		orphan_until;
++	struct notifier_block	reboot_nb;
+ 	/* Save/restore */
+ 	u32			control;
+ 	u32			timeout;
+@@ -185,10 +192,37 @@
+ 	return dw_wdt->timeouts[idx].sec * dw_wdt->rmod;
+ }
+ 
++/*
++ * A watchdog armed at probe must bite when nobody in userspace is feeding
++ * it: the core keeps a hardware-running watchdog alive on its own, which
++ * would hide a boot that never reached its petter and a petter that died.
++ * Kicks are allowed while userspace has the device started, and until
++ * boot-timeout-sec after probe for the first time. Once userspace has let
++ * go (close, petter killed) or a reboot began, the counter is left to run
++ * out.
++ */
++static bool dw_wdt_may_kick(struct dw_wdt *dw_wdt)
++{
++	if (!dw_wdt->boot_armed)
++		return true;
++	if (dw_wdt->rebooting)
++		return false;
++	if (watchdog_active(&dw_wdt->wdd)) {
++		dw_wdt->fed = true;
++		return true;
++	}
++	if (dw_wdt->fed)
++		return false;
++	return time_before(jiffies, dw_wdt->orphan_until);
++}
++
+ static int dw_wdt_ping(struct watchdog_device *wdd)
+ {
+ 	struct dw_wdt *dw_wdt = to_dw_wdt(wdd);
+ 
++	if (!dw_wdt_may_kick(dw_wdt))
++		return 0;
++
+ 	writel(WDOG_COUNTER_RESTART_KICK_VALUE, dw_wdt->regs +
+ 	       WDOG_COUNTER_RESTART_REG_OFFSET);
+ 
+@@ -226,7 +260,7 @@
+ 	       dw_wdt->regs + WDOG_TIMEOUT_RANGE_REG_OFFSET);
+ 
+ 	/* Kick new TOP value into the watchdog counter if activated. */
+-	if (watchdog_active(wdd))
++	if (watchdog_active(wdd) && dw_wdt_may_kick(dw_wdt))
+ 		dw_wdt_ping(wdd);
+ 
+ 	/*
+@@ -297,6 +331,16 @@
+ 	return 0;
+ }
+ 
++static int dw_wdt_reboot(struct notifier_block *nb, unsigned long code,
++			 void *data)
++{
++	struct dw_wdt *dw_wdt = container_of(nb, struct dw_wdt, reboot_nb);
++
++	dw_wdt->rebooting = true;
++
++	return NOTIFY_DONE;
++}
++
+ static int dw_wdt_restart(struct watchdog_device *wdd,
+ 			  unsigned long action, void *data)
+ {
+@@ -550,6 +594,7 @@
+ 	struct device *dev = &pdev->dev;
+ 	struct watchdog_device *wdd;
+ 	struct dw_wdt *dw_wdt;
++	u32 boot_timeout = 0;
+ 	int ret;
+ 
+ 	dw_wdt = devm_kzalloc(dev, sizeof(*dw_wdt), GFP_KERNEL);
+@@ -646,21 +691,50 @@
+ 		watchdog_init_timeout(wdd, 0, dev);
+ 		/* Limit timeout value to hardware constraints. */
+ 		dw_wdt_set_timeout(wdd, wdd->timeout);
++
++		/*
++		 * A board may ask to be covered from the probe on, so that a
++		 * hang before userspace reaches its petter ends in a reset.
++		 * The watchdog then cannot be stopped any more.
++		 */
++		if (!of_property_read_u32(dev->of_node, "snps,boot-timeout-sec",
++					  &boot_timeout) && boot_timeout) {
++			wdd->timeout = boot_timeout;
++			dw_wdt_set_timeout(wdd, boot_timeout);
++			dw_wdt_start(wdd);
++			set_bit(WDOG_HW_RUNNING, &wdd->status);
++			dw_wdt->boot_armed = true;
++			dw_wdt->orphan_until =
++				jiffies + secs_to_jiffies(boot_timeout);
++			watchdog_set_nowayout(wdd, true);
++		}
+ 	}
+ 
+ 	platform_set_drvdata(pdev, dw_wdt);
+ 
+ 	watchdog_set_restart_priority(wdd, 128);
+-	watchdog_stop_on_reboot(wdd);
++	if (dw_wdt->boot_armed) {
++		/* The core's reboot stop is refused under nowayout; see dw_wdt_may_kick() */
++		dw_wdt->reboot_nb.notifier_call = dw_wdt_reboot;
++		dw_wdt->reboot_nb.priority = 1;
++		ret = register_reboot_notifier(&dw_wdt->reboot_nb);
++		if (ret)
++			goto out_assert_rst;
++	} else {
++		watchdog_stop_on_reboot(wdd);
++	}
+ 
+ 	ret = watchdog_register_device(wdd);
+ 	if (ret)
+-		goto out_assert_rst;
++		goto out_unreg_reboot;
+ 
+ 	dw_wdt_dbgfs_init(dw_wdt);
+ 
+ 	return 0;
+ 
++out_unreg_reboot:
++	if (dw_wdt->boot_armed)
++		unregister_reboot_notifier(&dw_wdt->reboot_nb);
+ out_assert_rst:
+ 	reset_control_assert(dw_wdt->rst);
+ 	return ret;
+@@ -672,6 +746,8 @@
+ 
+ 	dw_wdt_dbgfs_clear(dw_wdt);
+ 
++	if (dw_wdt->boot_armed)
++		unregister_reboot_notifier(&dw_wdt->reboot_nb);
+ 	watchdog_unregister_device(&dw_wdt->wdd);
+ 	reset_control_assert(dw_wdt->rst);
+ }

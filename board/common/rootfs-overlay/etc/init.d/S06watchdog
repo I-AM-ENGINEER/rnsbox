@@ -10,9 +10,15 @@
 # leaves 10 s of margin. Boards that need longer tune their own override.
 #
 # On stop (rcK runs stops in reverse, so this lands near the very end of
-# shutdown) busybox writes the magic 'V' close, disarming the WDT so a
-# clean reboot completes. An unclean death leaves the countdown running —
-# that is the point.
+# shutdown) busybox writes the magic 'V' close. The BCM2835 and MT7628
+# dogs disarm on it; the sg200x dog (armed by the driver at probe, see
+# snps,boot-timeout-sec) cannot be stopped and relies on the restart
+# handler — a reboot that hangs ends in a reset. An unclean death leaves
+# the countdown running on every board that has this script: that is
+# the point.
+#
+# Boxes updated from an older image still carry the Pi-only S03watchdog,
+# whose petter holds the device (the system update never deletes files).
 #
 # Software faults have narrower supervisors: S83mon restarts rnsd,
 # S82rnsd's down-watchdog reboots when rnsd cannot be restarted.
@@ -23,6 +29,14 @@ INTERVAL=5
 
 case "$1" in
 	start)
+		# Drop the Pi-only S03watchdog and its petter, if an older image left them.
+		if [ -f /etc/init.d/S03watchdog ]; then
+			for p in /proc/[0-9]*; do
+				grep -qx watchdog "$p/comm" 2>/dev/null && kill "${p#/proc/}" 2>/dev/null
+			done
+			rm -f /etc/init.d/S03watchdog "$PIDFILE"
+			sleep 1
+		fi
 		printf "Starting hardware watchdog: "
 		DEV=
 		for d in /dev/watchdog0 /dev/watchdog; do
