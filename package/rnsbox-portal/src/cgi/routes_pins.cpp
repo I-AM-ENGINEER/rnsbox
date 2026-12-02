@@ -363,6 +363,8 @@ void pins_data(const Request& req, Response& res) {
     res.body = state_json(b, id == current, "");
 }
 
+bool led_store(const std::string& mode);
+
 void pins_apply(const Request& req, Response& res) {
     if (!web::require_auth(req, res, true)) return;
     res.content_type = "application/json";
@@ -484,12 +486,16 @@ void pins_apply(const Request& req, Response& res) {
     // when it stops, and takes it again when it starts).
     if (b.led) {
         const bool led_busy = pinout::led_pin_taken(b, p);
+        // The LED's mode is posted with the rest of the form: it lands on Apply too.
+        const std::string led = util::trim(req.f("led"));
+        const bool led_set = !led_busy && pinout::led_mode_ok(led) && led_store(led);
         if (led_busy && !led_was) {
             web::run_init("S33led", "stop");
             msg += " The " + b.led_title + " shares pin " + led_pin_number(b) + " with that route: it is off while the route is in use.";
-        } else if (!led_busy && led_was) {
+        } else if (led_set || (!led_busy && led_was)) {
             web::run_init("S33led", "restart");
-            msg += " The " + b.led_title + " is back.";
+            msg += led_set ? " The " + b.led_title + " now shows " + led + "."
+                           : " The " + b.led_title + " is back.";
         }
     }
     res.body = state_json(b, true, msg);
@@ -529,18 +535,22 @@ void pins_led(const Request& req, Response& res) {
                               " with a route that is in use - set that device to Not used first");
         return;
     }
-    // Only the mode is stored; which LED it is and how it is driven stays in
-    // the board's map, which the helper reads itself.
-    if (!util::write_file_atomic(pinout::LED_CONF,
-                                 "# What the user LED of this board shows; see the Pins tab.\n"
-                                 "# Shown by S33led (the led.py helper) at boot and after a change.\n"
-                                 "mode=" + mode + "\n",
-                                 0644)) {
+    if (!led_store(mode)) {
         web::json_err(res, std::string("could not write ") + pinout::LED_CONF);
         return;
     }
     web::run_init("S33led", "restart");
     res.body = state_json(b, true, "LED: " + mode + ".");
+}
+
+// The LED's mode in its file, nothing else: which LED it is and how it is
+// driven stays in the board's map, which the helper reads itself.
+bool led_store(const std::string& mode) {
+    return util::write_file_atomic(pinout::LED_CONF,
+                                   "# What the user LED of this board shows; see the Pins tab.\n"
+                                   "# Shown by S33led (the led.py helper) at boot and after a change.\n"
+                                   "mode=" + mode + "\n",
+                                   0644);
 }
 
 int led_map_cli() {
