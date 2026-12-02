@@ -425,6 +425,24 @@ function rnodeUse(addr, name){
   if (t && t.value !== 'ble') { t.value = 'ble'; rnodeTransportChanged(); }
 }
 
+// The card's fields to /reticulum/rnode as the page's own request: rnsd is
+// restarted by the server before the answer comes back.
+function rnodeApply(cb){
+  var f = document.getElementById('rnode-form'), body = [];
+  if (!f) { cb(false, 'no RNode form on this page'); return; }
+  Array.prototype.forEach.call(f.elements, function(el){
+    if (!el.name) return;
+    if (el.type === 'checkbox') { if (el.name === 'flow_control' && !el.checked) body.push('flow_control=off'); return; }
+    body.push(encodeURIComponent(el.name) + '=' + encodeURIComponent(el.value));
+  });
+  body.push('json=1');
+  fetch('__BASE__/reticulum/rnode', {method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: body.join('&')})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ cb(d.ok !== false, d.message || (d.ok ? 'applied' : (d.error || 'not applied'))); })
+    .catch(function(e){ cb(false, e.message || 'not applied'); });
+}
+
 function rnodeForget(){
   var f = document.getElementById('rnode-ble-address');
   var addr = f ? (f.value || '').trim() : '';
@@ -487,12 +505,15 @@ function rnodePair(addr, name, btn){
   }).then(function(d){
     if (btn) { btn.disabled = false; btn.textContent = d.ok ? 'paired' : 'Pair'; }
     if (msg) { msg.textContent = ' ' + (d.message || (d.ok ? 'paired' : 'pairing failed')); msg.style.color = d.ok ? 'var(--ok)' : 'var(--err)'; }
-    // Pairing only wrote the bond; push the selected peer into rnode.conf and
-    // restart rnsd, so the modem comes up without a second manual save.
+    // Pairing only wrote the bond. The card's own save applies the peer and
+    // restarts rnsd at once: no second click, and the page stays to show it.
     if (d.ok) {
-      if (msg) { msg.textContent = ' paired — applying the interface…'; msg.style.color = 'var(--ok)'; }
-      var f = document.getElementById('rnode-form');
-      if (f) setTimeout(function(){ f.submit(); }, 700);
+      if (msg) { msg.textContent = ' paired — applying the interface, rnsd restarts…'; msg.style.color = 'var(--muted)'; }
+      rnodeApply(function(ok, text){
+        if (msg) { msg.textContent = ' ' + text; msg.style.color = ok ? 'var(--ok)' : 'var(--err)'; }
+        if (ok) { var row = document.getElementById('rnode-save-row'); if (row) row.hidden = true; }
+        rnodeStatusRefresh();
+      });
     }
   }).catch(function(e){
     if (btn) { btn.disabled = false; btn.textContent = 'Pair'; }

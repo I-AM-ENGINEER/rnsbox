@@ -3027,6 +3027,19 @@ static std::string rnode_fill(std::string h) {
     return h;
 }
 
+// The outcome as the redirect's flash, or as JSON for the page's own request
+// (json=1: it stays on the page after a pairing and shows the text in place).
+static void rnode_saved(const Request& req, Response& res, const char* cls, const std::string& msg) {
+    if (req.f("json") != "1") {
+        render::redirect_flash(res, ret_redirect(), cls, msg);
+        return;
+    }
+    res.content_type = "application/json";
+    res.headers.push_back("Cache-Control: no-store");
+    res.body = std::string("{\"ok\":") + (std::strcmp(cls, "error") ? "true" : "false") +
+               ",\"message\":\"" + http::json_escape(msg) + "\"}";
+}
+
 void reticulum_rnode(const Request& req, Response& res) {
     if (!web::require_auth(req, res, false)) return;
     store::RnodeConfig c;
@@ -3043,7 +3056,7 @@ void reticulum_rnode(const Request& req, Response& res) {
     c.flow_control    = req.f("flow_control") == "on" ? "yes" : "no";
     std::string err;
     if (!store::write_rnode(c, err)) {
-        render::redirect_flash(res, ret_redirect(), "error", "RNode: " + err + ".");
+        rnode_saved(req, res, "error", "RNode: " + err + ".");
         return;
     }
     // The other half of the AIC8800D80 single-LE-link exclusion: taking the
@@ -3069,15 +3082,15 @@ void reticulum_rnode(const Request& req, Response& res) {
         " (warning: the config rewrite failed — see /var/log/messages)";
     web::run_init("S82rnsd");
     if (c.transport == "off")
-        render::redirect_flash(res, ret_redirect(), "success", "RNode interface disabled." + apply);
+        rnode_saved(req, res, "success", "RNode interface disabled." + apply);
     else if (c.transport == "usb")
-        render::redirect_flash(res, ret_redirect(), "success",
+        rnode_saved(req, res, "success",
             ((c.device.rfind("/dev/ttyS", 0) == 0 || c.device.rfind("/dev/ttyAMA", 0) == 0)
                  ? std::string("RNode over UART saved") : std::string("RNode over USB saved")) +
             apply + ". The modem may be plugged in at any time — rnsd attaches it "
             "within seconds (it retries the port every 5 s).");
     else
-        render::redirect_flash(res, ret_redirect(), "success",
+        rnode_saved(req, res, "success",
             "RNode over BLE saved" + apply + ". rnsd connects and bonds the peer automatically "
             "(JustWorks, fully automatic — no manual pairing needed)." + ble_off);
 }
