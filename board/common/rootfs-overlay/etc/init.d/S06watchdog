@@ -1,0 +1,63 @@
+#!/bin/sh
+# S06watchdog — pet the SoC hardware watchdog with the busybox watchdog
+# applet. One script for every board: it picks up whichever WDT the DTB
+# provides (/dev/watchdog0, or the legacy /dev/watchdog alias) and starts
+# feeding it. If this process dies — kernel deadlock, wedged init, OOM
+# livelock — the SoC resets instead of hanging until a power cycle.
+#
+# TIMEOUT is 15 s because the Pi's BCM2835 WDT tops out there; sg200x
+# (snps,dw-wdt) and MT7628 (mt7621_wdt) accept it too. The 5 s pet interval
+# leaves 10 s of margin. Boards that need longer tune their own override.
+#
+# On stop (rcK runs stops in reverse, so this lands near the very end of
+# shutdown) busybox writes the magic 'V' close, disarming the WDT so a
+# clean reboot completes. An unclean death leaves the countdown running —
+# that is the point.
+#
+# Software faults have narrower supervisors: S83mon restarts rnsd,
+# S82rnsd's down-watchdog reboots when rnsd cannot be restarted.
+DAEMON=/sbin/watchdog
+PIDFILE=/var/run/watchdog.pid
+TIMEOUT=15
+INTERVAL=5
+
+case "$1" in
+	start)
+		printf "Starting hardware watchdog: "
+		DEV=
+		for d in /dev/watchdog0 /dev/watchdog; do
+			[ -c "$d" ] && DEV="$d" && break
+		done
+		if [ -z "$DEV" ]; then
+			echo "no watchdog device (no WDT in DTB/driver)"
+			exit 0
+		fi
+		if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+			echo "already running"
+			exit 0
+		fi
+		if [ ! -x "$DAEMON" ]; then
+			echo "watchdog applet missing"
+			exit 1
+		fi
+		"$DAEMON" -F -t "$INTERVAL" -T "$TIMEOUT" "$DEV" &
+		echo $! > "$PIDFILE"
+		echo "OK ($DEV)"
+		;;
+	stop)
+		printf "Stopping hardware watchdog: "
+		if [ -f "$PIDFILE" ]; then
+			kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null || true
+			rm -f "$PIDFILE"
+		fi
+		echo "OK"
+		;;
+	restart|reload)
+		"$0" stop
+		"$0" start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}"
+		exit 1
+		;;
+esac

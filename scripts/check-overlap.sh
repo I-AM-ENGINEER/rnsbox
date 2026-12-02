@@ -46,7 +46,6 @@ allowed() {
         etc/init.d/S84cron|etc/init.d/S86rnsh|etc/ssh/sshd_config|etc/sysctl.d/10-rnsbox-hardening.conf) return 0 ;; # two board sets
         etc/init.d/S60routing)                  return 0 ;; # mil/pc/sg2k variant; opi/rpi and ht ship their own
         etc/init.d/S35wifi)                     return 0 ;; # per-board WiFi bring-up; mil/rpi happen to match
-        etc/init.d/S03watchdog)                 return 0 ;; # mil/rpi/sg2k hardware watchdog
         # ---- gated SSH (stock openssh starter on mil/pc, own on ht) -------
         etc/init.d/S50sshd)                     return 0 ;;
         # ---- echobot feature set -------------------------------------------

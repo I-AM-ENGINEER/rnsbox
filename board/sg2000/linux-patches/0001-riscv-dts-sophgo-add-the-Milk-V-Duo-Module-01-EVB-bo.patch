@@ -315,7 +315,7 @@ index 0000000..ff5010d
 +
 +&{/soc} {
 +	watchdog@3010000 {
-+		compatible = "ice,ice-wdt";
++		compatible = "snps,dw-wdt";
 +		reg = <0x03010000 0x1000>;
 +	};
 +};

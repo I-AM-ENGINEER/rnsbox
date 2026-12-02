@@ -84,6 +84,9 @@ rm -f "$T/etc/init.d/S87ttyd" "$T/usr/bin/ttyd" "$T/etc/rnsbox/console.conf" \
 if [ -e "$T/etc/init.d/S50sshd" ] && [ -e "$T/etc/init.d/S50dropbear" ]; then
 	rm -f "$T/etc/init.d/S50dropbear"
 fi
+# The per-board S03watchdog copies were replaced by the common S06watchdog.
+# Overlays only add files, so a warm target dir keeps the old S03.
+rm -f "$T/etc/init.d/S03watchdog"
 # The dropbear package ships /etc/dropbear as a DANGLING symlink to
 # /var/run/dropbear (keys ephemeral per boot on a read-only root). Nothing
 # creates the target, so `mkdir -p /etc/dropbear` fails with ENOENT and
