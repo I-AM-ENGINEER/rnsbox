@@ -58,8 +58,15 @@ if [ -n "${RNSBOX_BOARD:-}" ]; then
 	install -D -m 0755 "$COMMON_DIR/sysup/rnsbox-sysup" "$T/usr/sbin/rnsbox-sysup"
 	install -D -m 0755 "$COMMON_DIR/sysup/S03sysup" "$T/etc/init.d/S03sysup"
 	printf '%s\n' "$RNSBOX_BOARD" > "$T/etc/rnsbox/board.id"
-	[ -e "$T/etc/rnsbox/image.ver" ] || \
+	# rnsbox-update boards carry an empty stamp on purpose (the A/B updater
+	# treats it as manual-apply-only): an existing empty file is left alone.
+	# Everything else always gets this build's version - a warm target still
+	# holding the previous build's stamp must not pass it off as the new one.
+	if [ -e "$T/etc/rnsbox/image.ver" ] && [ ! -s "$T/etc/rnsbox/image.ver" ]; then
+		:
+	else
 		printf '%s\n' "${RNSBOX_BUILD_VER:-dev-unknown}" > "$T/etc/rnsbox/image.ver"
+	fi
 	# the dashboard's System card: which build, when, from what commit
 	printf 'version=%s\nboard=%s\ndate=%s\ncommit=%s\n' \
 		"${RNSBOX_BUILD_VER:-dev-unknown}" "$RNSBOX_BOARD" \
