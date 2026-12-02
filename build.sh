@@ -295,9 +295,9 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
             for _x in "$ODIR"/target/usr/lib/python3.*/xml; do
                 [ -d "$_x" ] && { _py_xml=$_x; break; }
             done
-            if [ -z "$_py_xml" ] && ls -d "$ODIR"/build/python3-3.14* >/dev/null 2>&1; then
+            if [ -z "$_py_xml" ] && ls -d "$ODIR"/build/python3-3.* >/dev/null 2>&1; then
                 echo ">> python3 was built without PYEXPAT (no xml/ in the target) - rebuilding it"
-                rm -rf "$ODIR"/build/python3-3.14*
+                rm -rf "$ODIR"/build/python3-3.*
             fi
         fi
         make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT" olddefconfig

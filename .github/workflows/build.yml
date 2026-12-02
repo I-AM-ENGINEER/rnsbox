@@ -23,6 +23,8 @@ on:
       - 'configs/**'
       - 'scripts/**'
       - 'build.sh'
+      - 'external.mk'
+      - 'Config.in'
       - '.github/workflows/build.yml'
 
 concurrency:
@@ -36,9 +38,9 @@ jobs:
   changes:
     # Path -> boards map, so a push only spends runners on the boards it can
     # affect. Anything shared (package/, board/common/, scripts/, build.sh,
-    # the workflow, base.config) selects every board; board trees and board
-    # configs select the boards that use them (the Sophgo boards stack:
-    # sg2000/sophgo trees feed every sg200x board).
+    # external.mk, Config.in, the workflow, base.config) selects every board;
+    # board trees and board configs select the boards that use them (the
+    # Sophgo boards stack: sg2000/sophgo trees feed every sg200x board).
     runs-on: ubuntu-24.04
     outputs:
       boards: ${{ steps.pick.outputs.boards }}
@@ -59,7 +61,7 @@ jobs:
               sg2002-licheerv-nano-rv64 sg2002-licheerv-nano-arm64 \
               sg2002-duo256m-rv64 \
               sg2000-duo-s-rv64 sg2000-duo-s-arm64"
-          COMMON="package board/common scripts build.sh .github/workflows/build.yml configs/base.config"
+          COMMON="package board/common scripts build.sh external.mk Config.in .github/workflows/build.yml configs/base.config"
 
           if [ "$GITHUB_EVENT_NAME" != "push" ]; then
             echo "manual dispatch — building every board"
@@ -249,8 +251,11 @@ jobs:
               echo "::warning::attempt 1 failed (exit $status) - retrying"
               cp /mnt/tmp/build.log /mnt/tmp/build.log.try1
             fi
-            /usr/bin/time -v ./build.sh "$BOARD" 2>&1 | tee /mnt/tmp/build.log
-            status=$?
+            # `|| status=$?`: the step runs with bash -e, and pipefail makes the
+            # pipeline return build.sh's status - a bare pipeline would abort
+            # the step on the first failure and the retry would never run.
+            status=0
+            /usr/bin/time -v ./build.sh "$BOARD" 2>&1 | tee /mnt/tmp/build.log || status=$?
             echo ">> attempt $attempt exit: $status"
             [ "$status" -eq 0 ] && break
           done

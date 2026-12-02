@@ -90,6 +90,14 @@ read_wan() {
 	[ "$WAN" = auto ] && WAN_IFACES=$WAN_CANDIDATES
 }
 
+# read_nat — wan.conf nat=yes|no (default yes). no = route LAN -> WAN without
+# source NAT; the upstream must then have a route back to 10.42.0.0/24.
+read_nat() {
+	NAT=$(grep -E '^[[:space:]]*nat[[:space:]]*=' "$WAN_CONF" 2>/dev/null | tail -1 \
+	  | sed -E 's/^[^=]*=[[:space:]]*//' | sed -E 's/[[:space:]]*#.*$//' | tr -d '[:space:]')
+	[ "$NAT" = no ] && { NAT=no; NAT_OPT=--no-nat; } || { NAT=yes; NAT_OPT=; }
+}
+
 # is_wan <iface> — true if <iface> is one of $WAN_IFACES.
 is_wan() {
 	case " $WAN_IFACES " in *" $1 "*) return 0 ;; esac
@@ -141,7 +149,7 @@ regen_nftables() {
 		spec_ctm=${spec##*|}
 		# Line 1 = $TOPO_TAG (a comment to nft; see nft_file_fits). The
 		# brace group's status is nftgen's, so its failure is still caught.
-		if ! { echo "$TOPO_TAG"; RNSBOX_NFTGEN_NO_CTMARK=${spec_ctm:+1} $NFTGEN --wan "$(echo $WAN_IFACES | tr ' ' ',')" --lan "$LAN_IFACES" ${spec_arg#full}; } > "$TMP" 2>>"$NFT_ERR" \
+		if ! { echo "$TOPO_TAG"; RNSBOX_NFTGEN_NO_CTMARK=${spec_ctm:+1} $NFTGEN --wan "$(echo $WAN_IFACES | tr ' ' ',')" --lan "$LAN_IFACES" $NAT_OPT ${spec_arg#full}; } > "$TMP" 2>>"$NFT_ERR" \
 		   || ! nft_output_ok "$TMP"; then
 			note "nftgen failed or wrote an incomplete ruleset (see $NFT_ERR); keeping previous $NFT_FILE"
 			rm -f "$TMP"
@@ -177,6 +185,8 @@ emergency_ruleset() {
 	done
 	wan_set=
 	for i in $WAN_IFACES; do wan_set="${wan_set:+$wan_set, }\"$i\""; done
+	nat_rule="		oifname { $wan_set } masquerade"
+	[ "$NAT_OPT" = --no-nat ] && nat_rule="		# nat=no: LAN -> WAN without source NAT"
 	cat <<EOF
 flush ruleset
 table ip filter {
@@ -196,7 +206,7 @@ table ip filter {
 table ip nat {
 	chain postrouting {
 		type nat hook postrouting priority srcnat; policy accept;
-		oifname { $wan_set } masquerade
+$nat_rule
 	}
 }
 EOF
@@ -284,10 +294,11 @@ regen_dnsmasq() {
 start() {
 	read_wan
 	read_lan
+	read_nat
 	# Stamped on line 1 of every generated $NFT_FILE (see nft_file_fits).
-	TOPO_TAG="# rnsbox-topology wan=$WAN lan=$LAN_IFACES"
+	TOPO_TAG="# rnsbox-topology wan=$WAN lan=$LAN_IFACES nat=$NAT"
 	w=$WAN; [ "$WAN" = auto ] && w="auto ($WAN_IFACES)"
-	echo "S60routing: WAN=$w LAN=$LAN_IFACES"
+	echo "S60routing: WAN=$w LAN=$LAN_IFACES NAT=$NAT"
 
 	# --- routing knobs ---
 	# (ip_forward is switched on further down, once a ruleset is loaded.)
@@ -418,6 +429,7 @@ restart_dnsmasq() {
 early() {
 	read_wan
 	read_lan
+	read_nat
 	echo 0 > /proc/sys/net/ipv4/ip_forward
 	emergency_ruleset | nft -f - >>"$NFT_ERR" 2>&1 \
 	  || note "could not load the early fail-closed ruleset (see $NFT_ERR)"
@@ -451,6 +463,7 @@ stop() {
 	# unfiltered until S50sshd stop / power-off. Emergency ruleset, routing off.
 	read_wan
 	read_lan
+	read_nat
 	echo 0 > /proc/sys/net/ipv4/ip_forward
 	emergency_ruleset | nft -f - >>"$NFT_ERR" 2>&1 || true
 	for w in $WAN_CANDIDATES; do
