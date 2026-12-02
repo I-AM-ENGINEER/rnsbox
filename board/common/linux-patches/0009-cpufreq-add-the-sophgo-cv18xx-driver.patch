@@ -27,13 +27,14 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 
 --- a/drivers/cpufreq/Kconfig
 +++ b/drivers/cpufreq/Kconfig
-@@ -252,6 +252,16 @@
+@@ -252,6 +252,17 @@
  
  	  If in doubt, say N.
  
 +config SOPHGO_CV1800_CPUFREQ
 +	tristate "Sophgo CV18XX/SG200X CPUfreq driver"
 +	depends on ARCH_SOPHGO || COMPILE_TEST
++	select PM_OPP
 +	help
 +	  This adds the CPUFreq driver for the C906 and Cortex-A53 cores of
 +	  the Sophgo CV18XX and SG200X SoCs.  It needs an OPP table on the
