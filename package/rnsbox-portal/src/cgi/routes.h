@@ -22,6 +22,7 @@ void op_add(const http::Request&, http::Response&);                // POST PRG
 void op_delete(const http::Request&, http::Response&);             // POST PRG
 
 // reticulum tab
+std::string ble_rnode_warning();          // the BLE + RNode-over-BLE notice, or empty
 void reticulum_page(const http::Request&, http::Response&);        // GET  render
 void reticulum_status(const http::Request&, http::Response&);      // GET  JSON (?raw=1 = rnstatus)
 void reticulum_rnstatus(const http::Request&, http::Response&);   // GET  JSON (parsed, cached rnstatus -a)

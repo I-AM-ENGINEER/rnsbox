@@ -370,6 +370,7 @@ void settings_page(const Request& req, Response& res) {
     h = R(std::move(h), "__SSH_ENABLED_ATTR__",
           (ssh.enabled || ssh_running()) ? " checked" : "");
     h = R(std::move(h), "__CPUFREQ_SECTION__", cpufreq_section_html(cpufreq_state()));
+    h = R(std::move(h), "__BLE_RNODE_WARN__", ble_rnode_warning());
 
     res.body = render::layout(req, res, "Settings", "settings", h);
 }

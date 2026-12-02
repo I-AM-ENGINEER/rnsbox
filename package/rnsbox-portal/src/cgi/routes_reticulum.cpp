@@ -2989,6 +2989,7 @@ static std::string rnode_fill(std::string h) {
         forget = " <button type=\"button\" class=\"btn\" onclick=\"rnodeForget()\""
                  " title=\"Remove the BlueZ device and its link keys so the RNode can be paired again\">Forget node</button>";
     h = R(std::move(h), "__RNODE_FORGET_BTN__", forget);
+    h = R(std::move(h), "__BLE_RNODE_WARN__", ble_rnode_warning());
 
     std::string stack;
     if (!store::rnode_ble_stack_present())
@@ -3604,6 +3605,17 @@ void reticulum_halow_ota_online(const Request& req, Response& res) {
         return;
     }
     res.body = (body.empty() || body[0] != '{') ? "{\"ok\":true}" : body;
+}
+
+// Both LE roles on one radio: phone clients over the BLE transport and an
+// RNode over BLE. Allowed and left on together, but a warning the operator
+// keeps seeing while it is so.
+std::string ble_rnode_warning() {
+    if (!truthy(store::read_ble().enabled)) return "";
+    if (store::read_rnode().transport != "ble") return "";
+    return "<div class=\"flash warn\">The BLE transport and the RNode over BLE are both on: the two links share "
+           "one Bluetooth radio and may not work stably together. If the RNode or the phone clients keep "
+           "dropping, use the RNode over USB or switch one of the two off.</div>";
 }
 
 }  // namespace routes
