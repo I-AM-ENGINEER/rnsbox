@@ -281,10 +281,6 @@ std::string bt_peer_bond(const std::string& address);
 // (bleak + bluetoothd). Cheap globs/binary checks, no python startup.
 bool rnode_ble_stack_present();
 
-// True when the box carries the AIC8800D80 combo radio (Sophgo boards).
-// Its BT firmware keeps a single LE link, so the BLE transport (phone
-// clients) and the RNode BLE interface cannot be up at the same time.
-bool aic8800_radio_present();
 
 }  // namespace store
 #endif
