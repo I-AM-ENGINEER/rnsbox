@@ -190,13 +190,13 @@ std::string rnode_release(store::RnodeConfig c, const std::string& role) {
     return "The RNode was on " + port + ": it is switched off, the port now carries " + role_title(role) + ".";
 }
 
-// Keep uart.conf (the Settings -> UART card) in step with the assignment: a
-// port's function follows its role. Keys the board map does not know stay.
+// Keep uart.conf in step with the assignment: a port's function follows its
+// role. Keys the board map does not know stay.
 void sync_uart_conf(const pinout::Board& b, const pinout::Plan& p) {
     const std::string path = "/etc/rnsbox/uart.conf";
     const std::string cons = console_tty();
     KV old = kv_file(path.c_str());
-    std::string o = "# UART function assignment (Settings -> UART; kept in step with the Pins tab).\n";
+    std::string o = "# UART function assignment (kept in step with the Pins tab).\n";
     for (const auto& bus : b.buses) {
         if (bus.kind != "uart") continue;
         std::string fn = "off";
@@ -205,13 +205,52 @@ void sync_uart_conf(const pinout::Board& b, const pinout::Plan& p) {
             if (a->second == "halow") fn = "slip";
             else if (a->second == "rnode") fn = "rnode";
             else if (a->second == "serial") fn = "custom";
-        }
-        if (!cons.empty() && bus.dev == cons) fn = "console";
+        } else if (!cons.empty() && bus.dev == cons) fn = "console";
         o += bus.key + "=" + fn + "\n";
         old.erase(bus.key);
     }
     for (const auto& e : old) o += e.first + "=" + e.second + "\n";
     util::write_file_atomic(path, o, 0644);
+}
+
+// The kernel console port (ttyS0 on the SG200x boards: the boot loader bakes
+// it into the command line) when a role uses it: the login on it is commented
+// out of inittab (ours are marked with a leading '#'), init re-reads the file,
+// and the kernel prints nothing there but emergencies. All of it comes back
+// when the role leaves. Nothing is touched while the file already says so
+// and the port is free.
+void console_follow(const pinout::Board& b, const pinout::Plan& p) {
+    const std::string cons = console_tty();
+    if (cons.empty()) return;
+    bool taken = false;
+    for (const auto& bus : b.buses)
+        if (bus.kind == "uart" && bus.dev == cons && p.active.count(bus.key)) taken = true;
+    const std::string on = cons + "::respawn:";
+    const std::string off = "#" + on;
+    const std::string data = util::read_file("/etc/inittab", 65536);
+    std::string out;
+    bool changed = false;
+    size_t i = 0;
+    while (i < data.size()) {
+        size_t e = data.find('\n', i);
+        if (e == std::string::npos) e = data.size();
+        std::string ln = data.substr(i, e - i);
+        const bool nl = e < data.size();
+        i = nl ? e + 1 : e;
+        if (!taken && ln.compare(0, off.size(), off) == 0) { ln = ln.substr(1); changed = true; }
+        else if (taken && ln.compare(0, on.size(), on) == 0) { ln = "#" + ln; changed = true; }
+        out += ln;
+        if (nl) out += '\n';
+    }
+    if (!changed && !taken) return;
+    if (changed) {
+        if (!util::write_file_atomic("/etc/inittab", out, 0644)) return;
+#ifndef _WIN32
+        ::kill(1, SIGHUP);
+#endif
+    }
+    // Every boot: S02klog has just raised the console level again.
+    util::run({"/bin/busybox", "dmesg", "-n", taken ? "1" : "4"}, "", 3);
 }
 
 // The whole tab state in one document. `here` is false for a reference view
@@ -416,6 +455,7 @@ void pins_apply(const Request& req, Response& res) {
         return;
     }
     sync_uart_conf(b, p);
+    console_follow(b, p);
 
     // What is now routed, in the operator's words.
     std::string msg = "Applied.";
@@ -501,6 +541,7 @@ void pins_apply(const Request& req, Response& res) {
     res.body = state_json(b, true, msg);
 }
 
+
 int pins_apply_cli(bool at_boot) {
     const std::string id = pinout::detect();
     pinout::Board b;
@@ -510,7 +551,11 @@ int pins_apply_cli(bool at_boot) {
         return 0;   // a board without a map is not a failed boot
     }
     std::string log;
+    std::map<std::string, long> none;
+    const pinout::Plan p = pinout::plan(b, pinout::saved(b), none, none, true);
     bool ok = pinout::apply(b, pinout::saved(b), at_boot, log);
+    sync_uart_conf(b, p);
+    console_follow(b, p);
     std::fputs(log.c_str(), stdout);
     return ok ? 0 : 1;
 }

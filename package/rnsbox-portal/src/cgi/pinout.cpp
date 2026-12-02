@@ -235,7 +235,7 @@ const std::vector<Role>& roles() {
         {"i2c", "I2C bus", "i2c",
          "A bus for sensors and peripherals: 3.3 V logic, 100 kHz by default.", "khz"},
         {"serial", "Spare serial port", "uart",
-         "One more UART for a service of your own. Configure it under Settings -> UART.", "baud"},
+         "One more UART for a service of your own to open on the /dev port below.", "baud"},
     };
     return R;
 }

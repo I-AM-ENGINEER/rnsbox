@@ -172,7 +172,7 @@
     "UART1_TX": 4
    },
    "boot": 0,
-   "use": "Console TX (UART0)"
+   "use": "UART0 TX"
   },
   {
    "id": "J39",
@@ -195,7 +195,7 @@
     "UART1_RX": 4
    },
    "boot": 0,
-   "use": "Console RX (UART0)"
+   "use": "UART0 RX"
   },
   {
    "id": "J311",
@@ -394,6 +394,26 @@
   }
  ],
  "buses": {
+  "uart0": {
+   "kind": "uart",
+   "dev": "ttyS0",
+   "title": "UART0",
+   "routes": [
+    {
+     "id": "uart0.0",
+     "label": "A16 TX / A17 RX",
+     "sig": {
+      "TX": "J38",
+      "RX": "J310"
+     },
+     "mux": {
+      "J38": 0,
+      "J310": 0
+     }
+    }
+   ],
+   "note": "The console port of the boot loader and the kernel: boot messages land here before the box is up."
+  },
   "uart1": {
    "kind": "uart",
    "dev": "ttyS1",
@@ -609,26 +629,17 @@
    "hz": 10000000
   }
  },
- "claims": [
-  {
-   "id": "console",
-   "label": "Console UART0",
-   "pins": [
-    "J38",
-    "J310"
-   ],
-   "fixed": true
-  }
- ],
+ "claims": [],
  "defaults": {
   "halow": "uart1.0",
   "rnode": "none",
   "lora": "none",
   "i2c": "none",
-  "serial": "none"
+  "serial": "uart0.0"
  },
  "notes": [
   "Same J3 header as the Milk-V Duo S; the same pads are also on test points 51-71 (B11/B12/B13-B16/B18-B21).",
+  "UART0 (A16/A17, pins 8/10) is the spare serial port by default. It is also where the boot loader and the early kernel talk, and a login used to run there: while a role uses the port, that login is off and the kernel keeps quiet on it.",
   "UART1 ships on the JTAG pads A19/A18 (pins 18/22), not on its A28/A29 pair: pin 26 carries A28 (TX) only, and A29 (RX) is shared with the blue LED (older images put the SLIP line there). UART2 on B11/B12 (pins 11/13) is the second header port.",
   "B1/B2/B3 sit on the 2x3 ADC header (pads 6/5/4, 1.8 V), not on a J4: level-shift before connecting 3.3 V devices. PWR_GPIO0/1/2, next to them on the Duo S, reach no header on this board."
  ],

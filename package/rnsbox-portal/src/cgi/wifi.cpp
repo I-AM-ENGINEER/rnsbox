@@ -605,6 +605,23 @@ Status status() {
                 if (n.ssid == s.sta.ssid) { sec = n.security; break; }
         }
         s.sta.security = security_label(sec);
+        // The key management the station negotiated, which is the one protocol
+        // in use: a WPA2/WPA3 network is WPA3 to an SAE client and WPA2 to a PSK one.
+        std::string km = util::run({"/usr/sbin/wpa_cli", "-i", STA_IF, "status"}, "", 3).out;
+        size_t kp = km.find("key_mgmt=");
+        if (kp != std::string::npos) {
+            size_t ke = km.find('\n', kp += 9);
+            if (ke == std::string::npos) ke = km.size();
+            std::string v = util::trim(km.substr(kp, ke - kp));
+            for (char& c : v) c = (char)toupper((unsigned char)c);
+            const bool eap = v.find("EAP") != std::string::npos || v.find("8021X") != std::string::npos;
+            if (v.find("SAE") != std::string::npos) s.sta.security = eap ? "WPA3-Enterprise" : "WPA3";
+            else if (eap) s.sta.security = "WPA2-Enterprise";
+            else if (v == "NONE") s.sta.security = "Open";
+            else if (v.find("WEP") != std::string::npos) s.sta.security = "WEP";
+            else if (v.find("WPA-") == 0) s.sta.security = "WPA";
+            else if (v.find("WPA2") != std::string::npos) s.sta.security = "WPA2";
+        }
     }
     std::string ap_if = ap_iface();
     if (!ap_if.empty()) {
