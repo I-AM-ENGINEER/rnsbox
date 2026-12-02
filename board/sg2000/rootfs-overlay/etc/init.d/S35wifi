@@ -350,7 +350,8 @@ gen_hostapd_conf() {
 				log "hotspot: this radio cannot run WPA3 (SAE); using WPA2"
 				sec=wpa2
 			fi ;;
-	esac	{
+	esac
+	{
 		echo "interface=$iface"
 		echo "bridge=$LAN_BR"
 		echo "driver=nl80211"

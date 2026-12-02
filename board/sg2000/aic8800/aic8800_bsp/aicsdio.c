@@ -16,6 +16,7 @@
 #include <linux/debugfs.h>
 #include <linux/kthread.h>
 #include <linux/gpio.h>
+#include <linux/regulator/consumer.h>
 #include "aicsdio_txrxif.h"
 #include "aicsdio.h"
 #include "aic_bsp_driver.h"
@@ -204,7 +205,10 @@ static void cvi_wifi_wake(int on)
 	       readl(porte + 0x00), readl(porte + 0x04), on);
 }
 
-static void cvi_wlregon(int on)
+static struct regulator *cvi_wlregon_supply;
+static int cvi_wlregon_state = -1;
+
+static void cvi_wlregon_raw(int on)
 {
 	u32 val;
 
@@ -224,6 +228,46 @@ static void cvi_wlregon(int on)
 	else
 		val &= ~BIT(wlregon_pin);
 	writel(val, cvi_porta_base + 0x00);
+}
+
+/* The pin is the fixed regulator "wl-reg-on" of the device tree (sdhci1's
+ * vmmc-supply), so go through the regulator framework: its GPIO driver
+ * keeps a shadow copy of the whole porta data register and rewrites the
+ * register from that copy whenever the user LED (a gpio-leds device on the
+ * same bank) blinks. A write straight to the register is undone by the next
+ * blink - the chip loses its power, and a running one hangs the SDIO host
+ * (2026-12-02, Duo Module 01 EVB). The raw path stays for a kernel without
+ * the regulator. */
+static void cvi_wlregon(int on)
+{
+	int rc;
+
+	if (!cvi_wlregon_supply && wlregon_pin >= 0 && wlregon_pin <= 31) {
+		cvi_wlregon_supply = regulator_get(NULL, "wl-reg-on");
+		if (IS_ERR(cvi_wlregon_supply)) {
+			pr_info("RNSBOX wl-reg-on: no regulator (%ld), driving the pad directly\n",
+				PTR_ERR(cvi_wlregon_supply));
+			cvi_wlregon_supply = NULL;
+		} else {
+			/* unknown until asked: the host's own consumer may hold it */
+			cvi_wlregon_state = regulator_is_enabled(cvi_wlregon_supply) > 0;
+		}
+	}
+	if (!cvi_wlregon_supply) {
+		cvi_wlregon_raw(on);
+		return;
+	}
+	if (cvi_wlregon_state == on)
+		return;
+	rc = on ? regulator_enable(cvi_wlregon_supply)
+		: regulator_disable(cvi_wlregon_supply);
+	if (rc < 0) {
+		pr_info("RNSBOX wl-reg-on: %s failed (%d)\n",
+			on ? "enable" : "disable", rc);
+		return;
+	}
+	cvi_wlregon_state = on;
+	pr_debug("RNSBOX wl-reg-on: regulator %s\n", on ? "on" : "off");
 }
 static int cvi_sdio_rescan(void)
 {
@@ -841,6 +885,12 @@ int aicbsp_sdio_init(void)
 
 void aicbsp_sdio_exit(void)
 {
+	if (cvi_wlregon_state == 1)
+		cvi_wlregon(0);
+	if (cvi_wlregon_supply) {
+		regulator_put(cvi_wlregon_supply);
+		cvi_wlregon_supply = NULL;
+	}
 	sdio_unregister_driver(&aicbsp_sdio_driver);
 }
 
