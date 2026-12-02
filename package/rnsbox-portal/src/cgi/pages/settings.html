@@ -198,25 +198,56 @@ __BLE_RNODE_WARN__
       fetch(B+'/settings/sysup/status',{credentials:'same-origin',cache:'no-store'})
         .then(function(r){ return r.json(); }).then(render).catch(function(){});
     }
+    // The image goes in 192 KiB pieces (the server's cap per request). The
+    // bar follows the bytes on the wire of the piece being sent, and the
+    // right side says how much of the whole is through, at what average
+    // speed, and what is left - so a slow box is seen as slow, not as dead.
     function chunks(f){
-      var CH=192*1024, off=0;
+      var CH=192*1024, off=0, t0=Date.now();
       show('su-upload',false); show('su-progress',true);
       $('su-stage').textContent='Uploading '+f.name;
-      return new Promise(function(resolve,reject){
-        (function next(){
-          if(off>=f.size){ resolve(); return; }
-          fetch(B+'/settings/sysup/chunk?off='+off,{method:'POST',credentials:'same-origin',
-                body:f.slice(off,Math.min(off+CH,f.size))})
-            .then(function(r){ return r.json(); })
-            .then(function(j){
-              if(j.error) throw new Error(j.error);
-              off=j.off;
-              var p=Math.floor(100*off/f.size);
-              $('su-pct').textContent=p+'%'; $('su-bar').style.width=p+'%';
-              next();
-            })
-            .catch(reject);
-        })();
+      function fmt(n){ return (n/1048576).toFixed(1)+' MiB'; }
+      function draw(sent, waiting){
+        var done=off+sent, p=Math.floor(100*Math.min(done,f.size)/f.size);
+        $('su-bar').style.width=p+'%';
+        var t='0 / '+fmt(f.size);
+        if(done>0){
+          var bps=done/Math.max(0.001,(Date.now()-t0)/1000), left=Math.round((f.size-done)/bps);
+          t=fmt(done)+' / '+fmt(f.size)+' \u00b7 '+(bps>=1048576?(bps/1048576).toFixed(1)+' MiB/s':Math.round(bps/1024)+' KiB/s')
+            +' \u00b7 '+Math.floor(left/60)+':'+('0'+left%60).slice(-2)+' left';
+        }
+        $('su-pct').textContent=t+(waiting?' \u00b7 waiting for the box':'');
+      }
+      function send(end){
+        var x=new XMLHttpRequest();
+        var part=f.slice(off,end);
+        x.open('POST', B+'/settings/sysup/chunk?off='+off, true);
+        x.timeout=120000;
+        x.upload.onprogress=function(e){ if(e.lengthComputable) draw(e.loaded, e.loaded>=e.total); };
+        x.onload=function(){
+          var j=null;
+          try{ j=JSON.parse(x.responseText); }catch(e){}
+          if(x.status!==200 || !j || j.error){
+            reject(new Error((j&&j.error)||('the box answered HTTP '+x.status)));
+            return;
+          }
+          off=j.off; draw(0,false);
+          next();
+        };
+        x.onerror=function(){ reject(new Error('the connection to the box broke')); };
+        x.ontimeout=function(){ reject(new Error('the box did not answer a piece for 120 s')); };
+        x.send(part);
+      }
+      var reject;
+      function next(){
+        if(off>=f.size){ done(); return; }
+        send(Math.min(off+CH,f.size));
+      }
+      var done;
+      return new Promise(function(resolve,rj){
+        reject=rj; done=resolve;
+        draw(0,false);
+        next();
       });
     }
     $('su-upload-btn').addEventListener('click',function(){
