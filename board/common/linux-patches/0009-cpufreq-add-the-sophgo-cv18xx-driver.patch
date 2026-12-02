@@ -56,7 +56,7 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
  obj-$(CONFIG_ARM_STI_CPUFREQ)		+= sti-cpufreq.o
 --- /dev/null
 +++ b/drivers/cpufreq/cv1800-cpufreq.c
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,234 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * CPU frequency scaling for Sophgo CV18XX/SG200X (C906, Cortex-A53).
@@ -226,12 +226,22 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +		goto remove_opp;
 +	}
 +
++	/* Keep mpll running while the core is parked on fpll: once its only
++	 * user is gone the clock framework switches the PLL off, and the
++	 * switch back would land on a PLL that is still locking.
++	 */
++	ret = clk_prepare_enable(priv->mpll);
++	if (ret)
++		goto free_table;
++
 +	policy->driver_data = priv;
 +	policy->clk = priv->cpu;
 +	policy->freq_table = priv->freq_table;
 +	policy->cpuinfo.transition_latency = 1000000;
 +	return 0;
 +
++free_table:
++	dev_pm_opp_free_cpufreq_table(cpu_dev, &priv->freq_table);
 +remove_opp:
 +	dev_pm_opp_of_remove_table(cpu_dev);
 +unmap:
@@ -245,6 +255,7 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +{
 +	struct cv1800_cpufreq *priv = policy->driver_data;
 +
++	clk_disable_unprepare(priv->mpll);
 +	iounmap(priv->clk_base);
 +	dev_pm_opp_free_cpufreq_table(priv->cpu_dev, &priv->freq_table);
 +	dev_pm_opp_of_remove_table(priv->cpu_dev);
