@@ -1,0 +1,148 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] riscv: dts: sophgo: sg200x: clocks and OPPs for the C906
+
+The steps verified on the SG2000 Duo Module 01 EVB: 100/125/150/187.5 MHz
+from fpll, 200 MHz and 850 MHz (the boot setting of MPLL), 1000 and 1200 MHz
+by retuning MPLL; 1300..1500 MHz are listed for the operator and hung this
+chip at 1250 (watchdog reset).
+
+--- a/arch/riscv/boot/dts/sophgo/sg2000.dtsi
++++ b/arch/riscv/boot/dts/sophgo/sg2000.dtsi
+@@ -11,6 +11,52 @@
+ / {
+ 	compatible = "sophgo,sg2000";
+ 
++	cpu_opp_table: opp-table {
++		compatible = "operating-points-v2";
++
++		opp-100000000 {
++			opp-hz = /bits/ 64 <100000000>;
++		};
++		opp-125000000 {
++			opp-hz = /bits/ 64 <125000000>;
++		};
++		opp-150000000 {
++			opp-hz = /bits/ 64 <150000000>;
++		};
++		opp-187500000 {
++			opp-hz = /bits/ 64 <187500000>;
++		};
++		opp-200000000 {
++			opp-hz = /bits/ 64 <200000000>;
++		};
++		opp-250000000 {
++			opp-hz = /bits/ 64 <250000000>;
++		};
++		opp-500000000 {
++			opp-hz = /bits/ 64 <500000000>;
++		};
++		opp-750000000 {
++			opp-hz = /bits/ 64 <750000000>;
++		};
++		opp-850000000 {
++			opp-hz = /bits/ 64 <850000000>;
++		};
++		opp-1000000000 {
++			opp-hz = /bits/ 64 <1000000000>;
++		};
++		opp-1200000000 {
++			opp-hz = /bits/ 64 <1200000000>;
++		};
++		opp-1300000000 {
++			opp-hz = /bits/ 64 <1300000000>;
++		};
++		opp-1400000000 {
++			opp-hz = /bits/ 64 <1400000000>;
++		};
++		opp-1500000000 {
++			opp-hz = /bits/ 64 <1500000000>;
++		};
++	};
+ 	memory@80000000 {
+ 		device_type = "memory";
+ 		reg = <0x80000000 0x20000000>;
+@@ -51,3 +97,14 @@
+ 		};
+ 	};
+ };
++
++/*
++ * clk_c906_0 comes from mpll (retuned by the cpufreq driver) or fpll;
++ * both are listed so that the driver can retune mpll with the core
++ * parked on fpll.
++ */
++&cpu0 {
++	clocks = <&clk CLK_C906_0>, <&clk CLK_MPLL>, <&clk CLK_FPLL>;
++	clock-names = "cpu", "mpll", "fpll";
++	operating-points-v2 = <&cpu_opp_table>;
++};
+--- a/arch/riscv/boot/dts/sophgo/sg2002.dtsi
++++ b/arch/riscv/boot/dts/sophgo/sg2002.dtsi
+@@ -14,6 +14,52 @@
+ / {
+ 	compatible = "sophgo,sg2002";
+ 
++	cpu_opp_table: opp-table {
++		compatible = "operating-points-v2";
++
++		opp-100000000 {
++			opp-hz = /bits/ 64 <100000000>;
++		};
++		opp-125000000 {
++			opp-hz = /bits/ 64 <125000000>;
++		};
++		opp-150000000 {
++			opp-hz = /bits/ 64 <150000000>;
++		};
++		opp-187500000 {
++			opp-hz = /bits/ 64 <187500000>;
++		};
++		opp-200000000 {
++			opp-hz = /bits/ 64 <200000000>;
++		};
++		opp-250000000 {
++			opp-hz = /bits/ 64 <250000000>;
++		};
++		opp-500000000 {
++			opp-hz = /bits/ 64 <500000000>;
++		};
++		opp-750000000 {
++			opp-hz = /bits/ 64 <750000000>;
++		};
++		opp-850000000 {
++			opp-hz = /bits/ 64 <850000000>;
++		};
++		opp-1000000000 {
++			opp-hz = /bits/ 64 <1000000000>;
++		};
++		opp-1200000000 {
++			opp-hz = /bits/ 64 <1200000000>;
++		};
++		opp-1300000000 {
++			opp-hz = /bits/ 64 <1300000000>;
++		};
++		opp-1400000000 {
++			opp-hz = /bits/ 64 <1400000000>;
++		};
++		opp-1500000000 {
++			opp-hz = /bits/ 64 <1500000000>;
++		};
++	};
+ 	memory@80000000 {
+ 		device_type = "memory";
+ 		reg = <0x80000000 0x10000000>;
+@@ -58,3 +104,14 @@
+ &sdhci0 {
+ 	compatible = "sophgo,sg2002-dwcmshc";
+ };
++
++/*
++ * clk_c906_0 comes from mpll (retuned by the cpufreq driver) or fpll;
++ * both are listed so that the driver can retune mpll with the core
++ * parked on fpll.
++ */
++&cpu0 {
++	clocks = <&clk CLK_C906_0>, <&clk CLK_MPLL>, <&clk CLK_FPLL>;
++	clock-names = "cpu", "mpll", "fpll";
++	operating-points-v2 = <&cpu_opp_table>;
++};

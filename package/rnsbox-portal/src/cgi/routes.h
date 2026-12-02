@@ -160,7 +160,7 @@ void rnstime_set(const http::Request&, http::Response&);           // POST PRG (
 void rnstime_sync(const http::Request&, http::Response&);          // POST PRG (one-off client run)
 void ssh_set(const http::Request&, http::Response&);               // POST PRG
 void usb_mode_set(const http::Request&, http::Response&);          // POST PRG (USB role device|host)
-void settings_uart(const http::Request&, http::Response&);         // POST PRG (UART functions)
+void cpufreq_set(const http::Request&, http::Response&);            // POST PRG (CPU min/max, or a preset)
 // Settings: System update — the SD image uploaded to the box (routes_sysup.cpp)
 bool sysup_available();                                            // the installer is on this image
 void sysup_status(const http::Request&, http::Response&);          // GET  JSON

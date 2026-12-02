@@ -810,6 +810,12 @@ void dashboard_data(const Request& req, Response& res) {
     std::string J = "{\"sys\":{";
     J += "\"uptime\":\"" + JE(sys.uptime) + "\",";
     J += "\"cpu_pct\":" + (sys.cpu_pct >= 0 ? std::to_string(sys.cpu_pct) : std::string("null")) + ",";
+    // current CPU frequency in MHz when the kernel has a cpufreq policy
+    {
+        std::string khz = util::trim(util::read_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"));
+        long v = khz.empty() ? -1 : atol(khz.c_str());
+        J += "\"cpu_mhz\":" + (v > 0 ? std::to_string(v / 1000) : std::string("null")) + ",";
+    }
     J += "\"load\":[\"" + JE(sys.load[0]) + "\",\"" + JE(sys.load[1]) + "\",\"" + JE(sys.load[2]) + "\"],";
     J += "\"kernel\":\"" + JE(sys.kernel) + "\",";
     J += "\"mem\":{";

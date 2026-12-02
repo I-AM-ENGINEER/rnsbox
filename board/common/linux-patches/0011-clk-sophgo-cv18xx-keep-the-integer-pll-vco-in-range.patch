@@ -1,0 +1,35 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] clk: sophgo: cv18xx: keep the integer PLL VCO in range
+
+ipll_find_rate() took the first pre/div/post triple that hit the rate,
+with no look at the VCO. Asking MPLL for 200 MHz selected div_sel 8: a
+200 MHz VCO, far below the 800 MHz the TRM (table 8.2) guarantees locking
+from. Skip the triples outside 800..2500 MHz; every setting the boot
+loader and the UART reclock use is already inside.
+
+
+--- a/drivers/clk/sophgo/clk-cv18xx-pll.c
++++ b/drivers/clk/sophgo/clk-cv18xx-pll.c
+@@ -17,6 +17,9 @@
+ 	return container_of(common, struct cv1800_clk_pll, common);
+ }
+ 
++#define CV1800_PLL_VCO_MIN		800000000UL
++#define CV1800_PLL_VCO_MAX		2500000000UL
++
+ static unsigned long ipll_calc_rate(unsigned long parent_rate,
+ 				    unsigned long pre_div_sel,
+ 				    unsigned long div_sel,
+@@ -58,6 +61,12 @@
+ 	for_each_pll_limit_range(pre, &limit->pre_div) {
+ 		for_each_pll_limit_range(div, &limit->div) {
+ 			for_each_pll_limit_range(post, &limit->post_div) {
++				unsigned long vco = prate * div / pre;
++
++				/* TRM table 8.2: the VCO only locks in this window */
++				if (vco < CV1800_PLL_VCO_MIN || vco > CV1800_PLL_VCO_MAX)
++					continue;
++
+ 				tmp = ipll_calc_rate(prate, pre, div, post);
+ 
+ 				if (tmp > trate)

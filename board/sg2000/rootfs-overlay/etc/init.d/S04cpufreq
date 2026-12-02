@@ -1,11 +1,28 @@
 #!/bin/sh
-# CPU governor: schedutil — frequency follows the load (600 MHz idle).
-start() {
-	for p in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-		[ -w "$p" ] && echo schedutil > "$p" 2>/dev/null
+# CPU frequency limits: min and max from /etc/rnsbox/cpufreq.conf
+# (min= and max= in kHz; defaults 200 MHz .. 1000 MHz), ondemand governor.
+# Needs the cpufreq policy of the cv1800 driver; no policy, nothing to do.
+CONF=/etc/rnsbox/cpufreq.conf
+apply() {
+	min=200000 max=1000000
+	[ -r "$CONF" ] && . "$CONF"
+	for p in /sys/devices/system/cpu/cpu*/cpufreq; do
+		[ -w "$p/scaling_max_freq" ] || continue
+		hw_max=$(cat "$p/cpuinfo_max_freq")
+		hw_min=$(cat "$p/cpuinfo_min_freq")
+		case "$max" in ''|*[!0-9]*) max=$hw_max ;; esac
+		case "$min" in ''|*[!0-9]*) min=$hw_min ;; esac
+		[ "$max" -le "$hw_max" ] || max=$hw_max
+		[ "$max" -ge "$hw_min" ] || max=$hw_min
+		[ "$min" -ge "$hw_min" ] || min=$hw_min
+		[ "$min" -le "$hw_max" ] || min=$hw_max
+		[ "$min" -le "$max" ] || min=$max
+		echo "$max" > "$p/scaling_max_freq"
+		echo "$min" > "$p/scaling_min_freq"
+		echo ondemand > "$p/scaling_governor" 2>/dev/null
 	done
 }
 case "$1" in
-	start|reload) start ;;
-	*) echo "Usage: $0 start" ;;
+	start|reload) apply ;;
+	*) echo "Usage: $0 start|reload" ;;
 esac

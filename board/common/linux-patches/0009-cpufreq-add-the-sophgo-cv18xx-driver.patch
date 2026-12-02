@@ -1,0 +1,192 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] cpufreq: add the Sophgo CV18XX/SG200X driver
+
+The CPU clock is a glitchless mux over two divider slots: slot 0 takes
+tpll/a0pll/mipimpll/mpll, slot 1 takes fpll (TRM ch. 8.5.1). MPLL feeds
+the CPU clocks only, so the driver retunes it for the top frequencies.
+Retuning it under a CPU running from it hangs the SG2000 (Duo Module 01
+EVB, 2026-12-02): the core is parked on fpll for every retune.
+
+
+--- a/drivers/cpufreq/Kconfig
++++ b/drivers/cpufreq/Kconfig
+@@ -252,6 +252,16 @@
+ 
+ 	  If in doubt, say N.
+ 
++config SOPHGO_CV1800_CPUFREQ
++	tristate "Sophgo CV18XX/SG200X CPUfreq driver"
++	depends on ARCH_SOPHGO || COMPILE_TEST
++	help
++	  This adds the CPUFreq driver for the C906 and Cortex-A53 cores of
++	  the Sophgo CV18XX and SG200X SoCs.  It needs an OPP table on the
++	  cpu node and the cpu, mpll and fpll clocks there.
++
++	  If in doubt, say N.
++
+ if X86
+ source "drivers/cpufreq/Kconfig.x86"
+ endif
+--- a/drivers/cpufreq/Makefile
++++ b/drivers/cpufreq/Makefile
+@@ -76,6 +76,7 @@
+ obj-$(CONFIG_ARM_S5PV210_CPUFREQ)	+= s5pv210-cpufreq.o
+ obj-$(CONFIG_ARM_SA1110_CPUFREQ)	+= sa1110-cpufreq.o
+ obj-$(CONFIG_ARM_SCMI_CPUFREQ)		+= scmi-cpufreq.o
++obj-$(CONFIG_SOPHGO_CV1800_CPUFREQ)	+= cv1800-cpufreq.o
+ obj-$(CONFIG_ARM_SCPI_CPUFREQ)		+= scpi-cpufreq.o
+ obj-$(CONFIG_ARM_SPEAR_CPUFREQ)		+= spear-cpufreq.o
+ obj-$(CONFIG_ARM_STI_CPUFREQ)		+= sti-cpufreq.o
+--- /dev/null
++++ b/drivers/cpufreq/cv1800-cpufreq.c
+@@ -0,0 +1,150 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * CPU frequency scaling for Sophgo CV18XX/SG200X (C906, Cortex-A53).
++ *
++ * The CPU clock is a glitchless mux over two divider slots: slot 0
++ * multiplexes tpll/a0pll/mipimpll/mpll, slot 1 takes fpll alone (TRM ch. 8).
++ * MPLL feeds the CPU clocks only, so it is retuned to reach the top
++ * frequencies.  Retuning it under a CPU that runs from it hangs the SoC
++ * (SG2000 Duo Module 01 EVB, 2026-12-02), so the CPU is parked on fpll
++ * for every retune.
++ */
++
++#include <linux/clk.h>
++#include <linux/cpufreq.h>
++#include <linux/err.h>
++#include <linux/module.h>
++#include <linux/pm_opp.h>
++#include <linux/slab.h>
++
++struct cv1800_cpufreq {
++	struct device *cpu_dev;
++	struct clk *cpu;
++	struct clk *mpll;
++	struct clk *fpll;
++	struct cpufreq_frequency_table *freq_table;
++};
++
++static int cv1800_cpufreq_target_index(struct cpufreq_policy *policy,
++				       unsigned int index)
++{
++	struct cv1800_cpufreq *priv = policy->driver_data;
++	unsigned long rate = policy->freq_table[index].frequency * 1000;
++	unsigned long fpll_rate = clk_get_rate(priv->fpll);
++	int ret;
++
++	/* Switching the parent first makes the following rate change land
++	 * in the idle slot: the glitchless path of TRM ch. 8.5.1.
++	 */
++	ret = clk_set_parent(priv->cpu, priv->fpll);
++	if (ret)
++		return ret;
++
++	if (rate * 2 <= fpll_rate && fpll_rate % rate == 0)
++		return clk_set_rate(priv->cpu, rate);
++
++	ret = clk_set_rate(priv->mpll, rate);
++	if (ret)
++		return ret;
++
++	ret = clk_set_parent(priv->cpu, priv->mpll);
++	if (ret)
++		return ret;
++
++	return clk_set_rate(priv->cpu, rate);
++}
++
++static int cv1800_cpufreq_init(struct cpufreq_policy *policy)
++{
++	struct cv1800_cpufreq *priv;
++	struct device *cpu_dev = get_cpu_device(policy->cpu);
++	int ret;
++
++	if (!cpu_dev)
++		return -ENODEV;
++
++	priv = kzalloc(sizeof(*priv), GFP_KERNEL);
++	if (!priv)
++		return -ENOMEM;
++
++	priv->cpu_dev = cpu_dev;
++	priv->cpu = devm_clk_get_enabled(cpu_dev, "cpu");
++	if (IS_ERR(priv->cpu)) {
++		ret = PTR_ERR(priv->cpu);
++		goto free;
++	}
++
++	priv->mpll = devm_clk_get(cpu_dev, "mpll");
++	if (IS_ERR(priv->mpll)) {
++		ret = PTR_ERR(priv->mpll);
++		goto free;
++	}
++
++	priv->fpll = devm_clk_get(cpu_dev, "fpll");
++	if (IS_ERR(priv->fpll)) {
++		ret = PTR_ERR(priv->fpll);
++		goto free;
++	}
++
++	ret = dev_pm_opp_of_add_table(cpu_dev);
++	if (ret) {
++		dev_err(cpu_dev, "failed to add OPP table: %pe\n", ERR_PTR(ret));
++		goto free;
++	}
++
++	ret = dev_pm_opp_init_cpufreq_table(cpu_dev, &priv->freq_table);
++	if (ret) {
++		dev_err(cpu_dev, "failed to init cpufreq table: %pe\n",
++			ERR_PTR(ret));
++		goto remove_opp;
++	}
++
++	policy->driver_data = priv;
++	policy->clk = priv->cpu;
++	policy->freq_table = priv->freq_table;
++	policy->cpuinfo.transition_latency = 1000000;
++
++	return 0;
++
++remove_opp:
++	dev_pm_opp_of_remove_table(cpu_dev);
++free:
++	kfree(priv);
++	return ret;
++}
++
++static void cv1800_cpufreq_exit(struct cpufreq_policy *policy)
++{
++	struct cv1800_cpufreq *priv = policy->driver_data;
++
++	dev_pm_opp_free_cpufreq_table(priv->cpu_dev, &priv->freq_table);
++	dev_pm_opp_of_remove_table(priv->cpu_dev);
++	policy->driver_data = NULL;
++	kfree(priv);
++}
++
++static struct cpufreq_driver cv1800_cpufreq_driver = {
++	.flags		= CPUFREQ_NEED_INITIAL_FREQ_CHECK,
++	.name		= "cv1800-cpufreq",
++	.verify		= cpufreq_generic_frequency_table_verify,
++	.target_index	= cv1800_cpufreq_target_index,
++	.get		= cpufreq_generic_get,
++	.init		= cv1800_cpufreq_init,
++	.exit		= cv1800_cpufreq_exit,
++};
++
++static int __init cv1800_cpufreq_driver_init(void)
++{
++	return cpufreq_register_driver(&cv1800_cpufreq_driver);
++}
++subsys_initcall(cv1800_cpufreq_driver_init);
++
++static void __exit cv1800_cpufreq_driver_exit(void)
++{
++	cpufreq_unregister_driver(&cv1800_cpufreq_driver);
++}
++module_exit(cv1800_cpufreq_driver_exit);
++
++MODULE_AUTHOR("RNSBox");
++MODULE_DESCRIPTION("Sophgo CV18XX/SG200X cpufreq driver");
++MODULE_LICENSE("GPL");

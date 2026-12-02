@@ -9,6 +9,7 @@
 #include "store.h"
 #include "sysinfo.h"
 #include "util.h"
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -189,100 +190,8 @@ static std::string usb_section_html(const UsbState& s) {
     return h;
 }
 
-// ---- UART card ----
-// The controllers are enabled in the DTS; the ports and their pins come from
-// the board's pin map (pinout.h): a UART is offered when a route of it is in
-// the saved assignment, i.e. when its pads are muxed to it. The function is
-// the operator's assignment: SLIP picks up the UART marked SLIP, RNode is
-// configured in its own card, and the kernel console is fixed by the boot
-// command line.
-struct UartRow { std::string key, dev, pins; };
 
 static std::string kernel_console();
-
-static std::string board_model() {
-    std::string s = util::read_file("/proc/device-tree/model", 512);
-    while (!s.empty() && (s.back() == '\0' || s.back() == '\n' || s.back() == '\r'))
-        s.pop_back();
-    return util::trim(s);
-}
-
-// UARTs of the mapped board: every one on a board with fixed pads, and on a
-// mux board the ones the saved assignment routes to the header. `idle` counts
-// the mux-board ports that are reachable but currently unassigned.
-static std::vector<UartRow> mapped_uart_rows(int& idle) {
-    std::vector<UartRow> v;
-    idle = 0;
-    const std::string id = pinout::detect();
-    pinout::Board b;
-    if (id.empty() || !pinout::load(id, b)) return v;
-    const std::map<std::string, std::string> assign = pinout::saved(b);
-    const std::map<std::string, long> none;
-    const pinout::Plan p = pinout::plan(b, assign, none, none, true);
-    for (const auto& bus : b.buses) {
-        if (bus.kind != "uart") continue;
-        std::string chosen = p.active.count(bus.key) ? assign.at(p.active.at(bus.key)) : std::string();
-        std::string pins;
-        for (const auto& r : bus.routes) {
-            if (!pins.empty()) pins += " or ";
-            if (r.id == chosen) { pins = r.label; break; }
-            pins += r.label;
-        }
-        if (!chosen.empty()) {
-            v.push_back({bus.key, bus.dev, pins});
-        } else if (!b.mux) {
-            v.push_back({bus.key, bus.dev, pins});
-        } else if (!pins.empty()) {
-            ++idle;
-        }
-    }
-    return v;
-}
-
-static int idle_uarts() {
-    int idle = 0;
-    mapped_uart_rows(idle);
-    return idle;
-}
-
-static std::vector<UartRow> uart_rows() {
-    std::string cons = kernel_console();
-    std::vector<UartRow> v;
-    int idle = 0;
-    v = mapped_uart_rows(idle);
-    if (!v.empty() || idle > 0) {
-        // The console is not a routable port; list it when the map does not.
-        bool listed = false;
-        for (const auto& r : v) if (r.dev == cons) listed = true;
-        size_t digit = cons.find_first_of("0123456789");
-        if (!cons.empty() && !listed && digit != std::string::npos)
-            v.insert(v.begin(), {"uart" + cons.substr(digit), cons, "Console (fixed by the boot command line)"});
-    } else {
-        // No pin map for this board: offer what the kernel registered.
-        const std::string m = board_model();
-        if (m.find("Raspberry Pi") != std::string::npos && ::access("/dev/serial0", F_OK) == 0) {
-            // The 40-pin header has exactly one UART; /dev/serial0 is the
-            // firmware alias that follows it on every model, so one row works
-            // on all of them.
-            v = {{"serial0", "serial0", "GPIO14 TX / GPIO15 RX (40-pin header)"}};
-        } else {
-            for (int i = 0; i < 4; ++i) {
-                std::string d = "ttyS" + std::to_string(i);
-                if (::access(("/dev/" + d).c_str(), F_OK) == 0)
-                    v.push_back({"uart" + std::to_string(i), d, "pins unknown on this board"});
-            }
-            if (::access("/dev/ttyAMA0", F_OK) == 0)
-                v.push_back({"uart0", "ttyAMA0", "pins unknown on this board"});
-        }
-        if (::access("/dev/ttyAMA10", F_OK) == 0)
-            v.push_back({"ttyAMA10", "ttyAMA10", "debug UART (Pi 5 console; not on the header)"});
-        return v;
-    }
-    if (::access("/dev/ttyAMA10", F_OK) == 0)
-        v.push_back({"ttyAMA10", "ttyAMA10", "debug UART (Pi 5 console; not on the header)"});
-    return v;
-}
-
 std::string console_tty() { return kernel_console(); }
 
 static std::string kernel_console() {
@@ -300,138 +209,104 @@ static std::string kernel_console() {
     return "";
 }
 
-static std::string uart_conf_value(const std::string& key) {
-    std::string data = util::read_file("/etc/rnsbox/uart.conf", 16384);
+// The card is shown only where S04cpufreq keeps the limits across reboots;
+// a policy alone (e.g. another board's kernel) is not enough.
+
+struct CpuFreq {
+    bool present = false;
+    long cur = 0, min = 0, max = 0;
+    std::vector<long> steps;   // kHz, as the kernel lists them
+};
+
+static long read_long(const std::string& path) {
+    std::string s = util::trim(util::read_file(path));
+    return s.empty() ? 0 : atol(s.c_str());
+}
+
+static CpuFreq cpufreq_state() {
+    CpuFreq c;
+    const std::string d = "/sys/devices/system/cpu/cpu0/cpufreq/";
+    if (util::read_file(d + "scaling_max_freq").empty()) return c;
+    if (util::read_file("/etc/init.d/S04cpufreq").find("cpufreq.conf") == std::string::npos)
+        return c;
+    c.present = true;
+    c.cur = read_long(d + "scaling_cur_freq");
+    c.min = read_long(d + "scaling_min_freq");
+    c.max = read_long(d + "scaling_max_freq");
+    std::string avail = util::read_file(d + "scaling_available_frequencies");
     size_t i = 0;
-    while (i < data.size()) {
-        size_t nl = data.find('\n', i);
-        std::string ln = util::trim(data.substr(i, nl == std::string::npos ? std::string::npos : nl - i));
-        i = (nl == std::string::npos) ? data.size() : nl + 1;
-        size_t eq = ln.find('=');
-        if (eq != std::string::npos && util::trim(ln.substr(0, eq)) == key)
-            return util::trim(ln.substr(eq + 1));
+    while (i < avail.size()) {
+        size_t e = avail.find_first_of(" \n\r\t", i);
+        if (e == std::string::npos) e = avail.size();
+        if (e > i) c.steps.push_back(atol(avail.substr(i, e - i).c_str()));
+        i = e + 1;
     }
-    return "";
+    if (c.steps.empty()) { c.steps.push_back(c.min); if (c.max != c.min) c.steps.push_back(c.max); }
+    std::sort(c.steps.begin(), c.steps.end(), std::greater<long>());
+    return c;
 }
 
-static bool uart_func_ok(const std::string& f) {
-    return f == "console" || f == "slip" || f == "rnode" ||
-           f == "custom" || f == "off";
+static long nearest_step(const CpuFreq& c, long khz) {
+    long best = c.steps.front();
+    for (long s : c.steps)
+        if (std::labs(s - khz) < std::labs(best - khz)) best = s;
+    return best;
 }
 
-static std::string uart_select(const std::string& key, const std::string& cur) {
-    static const char* opts[][2] = {
-        {"console", "Console"}, {"slip", "SLIP / HaLow"}, {"rnode", "RNode"},
-        {"custom", "Custom"}, {"off", "Off"},
-    };
-    std::string s = "<select name=\"" + E(key) + "\">";
-    for (auto& o : opts)
-        s += "<option value=\"" + std::string(o[0]) + "\"" +
-             (cur == o[0] ? " selected" : "") + ">" + o[1] + "</option>";
-    return s + "</select>";
+// Above this the SG200x C906 is not reliable at its fixed 0.9 V: the chip
+// behind the EVB hung at 1250 MHz. The operator may still pick it.
+#define CPUFREQ_SAFE_MAX 1200000
+
+// The three modes are the same two limits: the top frequency held, the
+// default range (200 MHz .. 1000 MHz) under the governor, or capped at
+// 500 MHz.
+static void cpufreq_preset(const CpuFreq& c, const std::string& name, long& lo, long& hi) {
+    hi = nearest_step(c, 1000000);
+    lo = nearest_step(c, 200000);
+    if (name == "performance") lo = hi;
+    else if (name == "efficient") hi = std::min(nearest_step(c, 500000), hi);
+    if (lo > hi) lo = hi;
 }
 
-static std::string uart_section_html() {
+static std::string cpufreq_options(const CpuFreq& c, long sel) {
+    std::string o;
+    for (long s : c.steps) {
+        o += "<option value=\"" + std::to_string(s) + "\"" + (s == sel ? " selected" : "") + ">" +
+             std::to_string(s / 1000) + " MHz</option>";
+    }
+    return o;
+}
+
+static std::string cpufreq_section_html(const CpuFreq& c) {
+    if (!c.present) return "";
     std::string base = web::base();
-    std::string model = board_model();
-    std::string cons = kernel_console();
-    store::SlipConfig slip = store::read_slip();
-    store::RnodeConfig rn = store::read_rnode();
-    std::vector<UartRow> rows = uart_rows();
-
-    std::string s = "<section class=\"card\">\n  <h3>UART</h3>\n";
-    s += "  <p class=\"muted\" style=\"max-width:none\">Board: <strong>" + E(model) +
-         "</strong>. ";
-    if (!cons.empty())
-        s += "The kernel console is on <code>/dev/" + E(cons) + "</code>. Before assigning "
-             "that UART to SLIP, RNode or a custom service, remove <code>console=" +
-             E(cons) + "</code> from the kernel command line in the boot files &mdash; "
-             "otherwise the console and the service write to the same port.";
-    else
-        s += "No serial console is enabled in the kernel command line.";
-    s += "</p>\n  <form method=\"post\" action=\"" + base + "/settings/uart\">\n";
-    s += "  <table class=\"data\">\n    <thead><tr><th>UART</th><th>Pins</th>"
-         "<th>Device</th><th>Function</th></tr></thead>\n    <tbody>\n";
-    for (const auto& r : rows) {
-        std::string fn = uart_conf_value(r.key);
-        if (!uart_func_ok(fn)) {
-            if (r.dev == cons) fn = "console";
-            else if (("/dev/" + r.dev) == slip.device) fn = "slip";
-            else if (rn.transport == "usb" && rn.device == "/dev/" + r.dev) fn = "rnode";
-            else fn = "off";
-        }
-        bool present = ::access(("/dev/" + r.dev).c_str(), F_OK) == 0;
-        bool conflict = !cons.empty() && r.dev == cons && fn != "console";
-        std::string label = r.key.rfind("uart", 0) == 0
-            ? "UART" + r.key.substr(4) : r.key;
-        s += "      <tr><td>" + E(label) + "</td><td class=\"mono\">" + E(r.pins) +
-             "</td><td class=\"mono\">/dev/" + E(r.dev) + "</td><td>" +
-             uart_select(r.key, fn);
-        if (!present) s += " <span class=\"badge err\">no device</span>";
-        if (conflict) s += " <span class=\"badge err\" title=\"The kernel console still uses this UART\">console</span>";
-        s += "</td></tr>\n";
+    std::string s = "<section class=\"card\" id=\"cpufreq-card\">\n  <h3>CPU frequency</h3>\n";
+    s += "  <table class=\"kv\">\n";
+    s += "    <tr><th>Now</th><td>" + std::to_string(c.cur / 1000) + " MHz</td></tr>\n";
+    s += "    <tr><th>Range</th><td>" + std::to_string(c.min / 1000) + " &ndash; " +
+         std::to_string(c.max / 1000) + " MHz</td></tr>\n";
+    s += "  </table>\n";
+    s += "  <div class=\"btnrow\">\n";
+    for (const auto& m : std::vector<std::pair<const char*, const char*>>{
+             {"performance", "Performance"}, {"optimal", "Optimal"}, {"efficient", "Power saving"}}) {
+        s += std::string("    <form method=\"post\" action=\"") + base + "/settings/cpufreq\">" +
+             "<input type=\"hidden\" name=\"preset\" value=\"" + m.first + "\">" +
+             "<button type=\"submit\" class=\"btn\">" + m.second + "</button></form>\n";
     }
-    s += "    </tbody>\n  </table>\n";
-    s += "  <div class=\"form-actions\"><span class=\"muted\">SLIP uses the UART marked SLIP when enabled on the Reticulum tab; "
-         "RNode is configured in its own card.";
-    int idle = idle_uarts();
-    if (!pinout::list().empty()) {    // an image with pin maps has the Pins tab
-        if (idle > 0)
-            s += " <a href=\"" + base + "/pins\">Pins</a>: " + std::to_string(idle) +
-                 " more can be routed to the header.";
-        else
-            s += " Pins are assigned on the <a href=\"" + base + "/pins\">Pins</a> tab.";
-    }
-    s += "</span>"
-         "<button type=\"submit\" class=\"btn-primary\">Save UARTs</button></div>\n";
-    s += "  </form>\n</section>\n";
+    s += "  </div>\n";
+    s += "  <form method=\"post\" action=\"" + base + "/settings/cpufreq\">\n";
+    s += "    <label>Minimum frequency\n      <select name=\"min\">" + cpufreq_options(c, c.min) + "</select>\n    </label>\n";
+    s += "    <label>Maximum frequency\n      <select name=\"max\" id=\"cpufreq-max\" onchange=\"cfwarn()\">" + cpufreq_options(c, c.max) + "</select>\n    </label>\n";
+    s += "    <p class=\"muted\">This chip holds about 1200 MHz at its stock voltage; above that it can hang.</p>\n";
+    s += "    <p id=\"cpufreq-warn\" hidden><span class=\"badge warn\">unstable</span> "
+         "Above 1200 MHz the box may freeze; the watchdog then reboots it and this limit is kept.</p>\n";
+    s += "    <div class=\"time-actions\"><span class=\"muted\">the frequency follows the load between the limits</span>"
+         "<button type=\"submit\" class=\"btn-primary\">Save &amp; apply</button></div>\n";
+    s += "  </form>\n";
+    s += "  <script>function cfwarn(){var m=document.getElementById('cpufreq-max');"
+         "document.getElementById('cpufreq-warn').hidden=!(+m.value>1200000);}cfwarn();</script>\n";
+    s += "</section>\n";
     return s;
-}
-
-static void set_conf_key(const std::string& path, const std::string& key, const std::string& val) {
-    std::string data = util::read_file(path);
-    std::vector<std::string> lines;
-    bool found = false;
-    size_t i = 0;
-    while (i < data.size()) {
-        size_t nl = data.find('\n', i);
-        std::string ln = data.substr(i, nl == std::string::npos ? std::string::npos : nl - i);
-        i = (nl == std::string::npos) ? data.size() : nl + 1;
-        std::string t = util::trim(ln);
-        if (t.compare(0, key.size() + 1, key + "=") == 0) {
-            ln = key + "=" + val;
-            found = true;
-        }
-        lines.push_back(ln);
-    }
-    if (!found) lines.push_back(key + "=" + val);
-    std::string out;
-    for (const auto& l : lines) out += l + "\n";
-    util::write_file_atomic(path, out, 0644);
-}
-
-void settings_uart(const Request& req, Response& res) {
-    if (!web::require_auth(req, res, false)) return;
-    std::vector<UartRow> rows = uart_rows();
-    std::string cons = kernel_console();
-    std::string out = "# UART function assignment (Settings -> UART).\n";
-    std::string slip_dev;
-    bool conflict = false;
-    for (const auto& r : rows) {
-        std::string v = util::trim(req.f(r.key.c_str()));
-        if (!uart_func_ok(v)) v = "off";
-        out += r.key + "=" + v + "\n";
-        if (v == "slip" && slip_dev.empty()) slip_dev = "/dev/" + r.dev;
-        if (!cons.empty() && r.dev == cons && v != "console") conflict = true;
-    }
-    util::write_file_atomic("/etc/rnsbox/uart.conf", out, 0644);
-    if (!slip_dev.empty()) set_conf_key("/etc/rnsbox/slip.conf", "device", slip_dev);
-    std::string msg = "UART assignment saved.";
-    if (!slip_dev.empty()) msg += " SLIP device set to " + slip_dev + ".";
-    if (conflict)
-        msg += " Warning: the kernel console is still on /dev/" + cons +
-               "; remove console=" + cons + " from the boot command line before using it.";
-    render::redirect_flash(res, settings_redirect(), conflict ? "warn" : "success", msg);
 }
 
 // ---- GET render ----
@@ -485,7 +360,6 @@ void settings_page(const Request& req, Response& res) {
     h = R(std::move(h), "__WAN__", E(wan));
     // USB role card (empty unless the board is OTG-capable — see usb_state()).
     h = R(std::move(h), "__USB_SECTION__", usb_section_html(usb_state()));
-    h = R(std::move(h), "__UART_SECTION__", uart_section_html());
     // System update: hidden on an image built without the installer.
     h = R(std::move(h), "__SYSUP_CARD_HIDDEN__", sysup_available() ? "" : " hidden");
 
@@ -495,6 +369,7 @@ void settings_page(const Request& req, Response& res) {
     h = R(std::move(h), "__SSH_STATUS__", ssh_status_html());
     h = R(std::move(h), "__SSH_ENABLED_ATTR__",
           (ssh.enabled || ssh_running()) ? " checked" : "");
+    h = R(std::move(h), "__CPUFREQ_SECTION__", cpufreq_section_html(cpufreq_state()));
 
     res.body = render::layout(req, res, "Settings", "settings", h);
 }
@@ -547,6 +422,52 @@ void ssh_set(const Request& req, Response& res) {
     render::redirect_flash(res, settings_redirect(), "success",
         enable ? "SSH enabled: log in as admin with the web admin password."
                : "SSH disabled: sshd stopped and stays off across reboots.");
+}
+
+void cpufreq_set(const Request& req, Response& res) {
+    if (!web::require_auth(req, res, false)) return;
+    CpuFreq c = cpufreq_state();
+    if (!c.present) {
+        render::redirect_flash(res, settings_redirect(), "error",
+            "This image does not manage the CPU frequency.");
+        return;
+    }
+    long lo = 0, hi = 0;
+    std::string preset = util::trim(req.f("preset"));
+    bool ok = !preset.empty();
+    if (ok) {
+        cpufreq_preset(c, preset, lo, hi);
+    } else {
+        std::string a = util::trim(req.f("min")), b = util::trim(req.f("max"));
+        ok = !a.empty() && !b.empty();
+        for (char ch : a + b) if (!isdigit((unsigned char)ch)) ok = false;
+        if (ok) {
+            lo = atol(a.c_str());
+            hi = atol(b.c_str());
+            // only frequencies the kernel lists, so the conf never carries a typo
+            ok = lo == nearest_step(c, lo) && hi == nearest_step(c, hi) && lo <= hi;
+        }
+    }
+    if (!ok) {
+        render::redirect_flash(res, settings_redirect(), "error",
+            "CPU frequency limits are invalid: pick a listed minimum not above the maximum.");
+        return;
+    }
+    util::write_file_atomic("/etc/rnsbox/cpufreq.conf",
+                            "min=" + std::to_string(lo) + "\nmax=" + std::to_string(hi) + "\n", 0644);
+    std::string reason;
+    if (!web::run_init("S04cpufreq", "reload", &reason)) {
+        render::redirect_flash(res, settings_redirect(), "error",
+            "Limits saved, but S04cpufreq failed to apply them" +
+            (reason.empty() ? std::string(".") : ": " + reason + "."));
+        return;
+    }
+    std::string msg = "CPU frequency " + (lo == hi ? std::string("held at ") + std::to_string(hi / 1000) + " MHz."
+                                                   : std::string("limited to ") + std::to_string(lo / 1000) +
+                                                         " \xE2\x80\x93" + std::to_string(hi / 1000) + " MHz.");
+    if (hi > CPUFREQ_SAFE_MAX)
+        msg += " Above 1200 MHz this chip can hang: the watchdog reboots the box if it does.";
+    render::redirect_flash(res, settings_redirect(), hi > CPUFREQ_SAFE_MAX ? "warn" : "success", msg);
 }
 
 void hostname_set(const Request& req, Response& res) {

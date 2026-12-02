@@ -86,7 +86,7 @@ static const char* const POST_ONLY[] = {
     "/settings/sysup/clear",
     "/settings/ssh",
     "/settings/usb",
-    "/settings/uart",
+    "/settings/cpufreq",
     "/updates/config",
     "/updates/check",
     "/updates/apply",
@@ -536,7 +536,7 @@ void handle(const http::Request& req, http::Response& res) {
     else if (p == "/settings/sysup/clear")        routes::sysup_clear(req, res);
     else if (p == "/settings/ssh")               routes::ssh_set(req, res);
     else if (p == "/settings/usb")               routes::usb_mode_set(req, res);
-    else if (p == "/settings/uart")              routes::settings_uart(req, res);
+    else if (p == "/settings/cpufreq")           routes::cpufreq_set(req, res);
     else if (p == "/pins")                       routes::pins_page(req, res);
     else if (p == "/pins/data")                  routes::pins_data(req, res);
     else if (p == "/pins/apply")                 routes::pins_apply(req, res);
