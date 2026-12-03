@@ -10,13 +10,14 @@ rest is reached by retuning MPLL - which feeds the CPU clocks only - with
 the core parked on fpll, because a retune under a CPU that runs from MPLL
 hangs the SoC (SG2000 Duo Module 01 EVB, 2026-12-02).
 
-The driver writes the slot dividers itself and switches the parent through
-the clock framework.  It never calls clk_set_rate() on the mux: the
-framework would take the first parent that divides to the rate (a0pll
-reaches 100, 150, 200 and 1200 MHz as well) and move the core onto the
-audio PLL, and it cannot write the divider of the slot that is not
-selected - the untouched fpll slot divides by 1, the whole PLL on the
-core.
+The driver writes the clock registers itself, in the order the TRM gives.
+Not through the clock framework: it cannot write the divider of the slot
+that is not selected (the untouched fpll slot divides by 1, the whole PLL
+on the core), a clk_set_rate() on the mux would take the first parent that
+divides to the rate (a0pll reaches 100, 150, 200 and 1200 MHz as well) and
+move the core onto the audio PLL, and on the EVB the rate of mpll read
+back after clk_set_rate(mpll, r) was the rate of the request before, so
+every switch failed its own check.
 
 The default governor is powersave (the lowest OPP) until S04cpufreq sets
 the limits and ondemand: a policy that starts with ondemand would take the
@@ -57,7 +58,7 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
  obj-$(CONFIG_ARM_STI_CPUFREQ)		+= sti-cpufreq.o
 --- /dev/null
 +++ b/drivers/cpufreq/cv1800-cpufreq.c
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,342 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * CPU frequency scaling for Sophgo CV18XX/SG200X (C906, Cortex-A53).
@@ -69,16 +70,19 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 + * (SG2000 Duo Module 01 EVB, 2026-12-02), so the CPU is parked on fpll
 + * for every retune.
 + *
-+ * The slot dividers are written here, not through the clock framework:
-+ * the framework sets the divider of a slot only while that slot is
-+ * selected, and the untouched fpll slot divides by 1 - the whole PLL on
-+ * the core.  A clk_set_rate() on the mux would also take whatever parent
-+ * divides to the rate first (a0pll reaches 100, 150, 200 and 1200 MHz as
-+ * well) and move the core onto the audio PLL.
++ * The clock registers are written here directly, in the order the TRM gives
++ * and the EVB verified by register writes: the divider of the idle slot,
++ * the mux select, the PLL control and status.  Not through the clock
++ * framework: it sets the divider of a slot only while that slot is
++ * selected (the untouched fpll slot divides by 1, the whole PLL on the
++ * core), a clk_set_rate() on the mux would take whatever parent divides to
++ * the rate first (a0pll reaches 100, 150, 200 and 1200 MHz as well), and
++ * on the EVB its rate of mpll after clk_set_rate(mpll, r) was the rate of
++ * the request before (2026-12-03): every switch failed its own check and
++ * the core was left on the lowest rate.
 + */
-+#include <linux/clk.h>
-+#include <linux/clk-provider.h>
 +#include <linux/cpufreq.h>
++#include <linux/delay.h>
 +#include <linux/err.h>
 +#include <linux/io.h>
 +#include <linux/module.h>
@@ -90,86 +94,206 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +#define CV1800_DIV_SHIFT	16
 +#define CV1800_DIV_WIDTH	4
 +#define CV1800_DIV_MAX		15
++#define CV1800_OSC_RATE		25000000UL	/* the PLLs count from xtal */
++#define CV1800_FPLL_CSR		0x910
++#define CV1800_MPLL_CSR		0x908
++#define CV1800_PLL_STATUS	0x904		/* REG_PLL_G6_STATUS */
++#define CV1800_MPLL_LOCK_BIT	16
 +#define CV1800_MAX_RATE		1200000000UL	/* this chip at stock voltage */
 +
-+struct cv1800_cpu_divs {
++/* PLL control: pre [6:0], post [14:8], mode [16:15], div [23:17], ictrl [26:24] */
++#define PLL_PRE(v)		((v) & 0x7f)
++#define PLL_POST(v)		(((v) >> 8) & 0x7f)
++#define PLL_DIV(v)		(((v) >> 17) & 0x7f)
++
++struct cv1800_cpu_regs {
 +	u32 slot0;		/* divider of the mpll slot */
 +	u32 slot1;		/* divider of the fpll slot */
++	u32 sel_shift;		/* REG_CLK_SEL_0 bit: set = slot 0 */
 +};
 +
-+static const struct cv1800_cpu_divs cv1800_c906_divs = { 0x130, 0x134 };
-+static const struct cv1800_cpu_divs cv1800_a53_divs = { 0x040, 0x044 };
++static const struct cv1800_cpu_regs cv1800_c906_regs = { 0x130, 0x134, 23 };
++static const struct cv1800_cpu_regs cv1800_a53_regs = { 0x040, 0x044, 0 };
 +
 +struct cv1800_cpufreq {
 +	struct device *cpu_dev;
-+	struct clk *cpu;
-+	struct clk *mpll;
-+	struct clk *fpll;
 +	void __iomem *clk_base;
-+	const struct cv1800_cpu_divs *divs;
++	const struct cv1800_cpu_regs *regs;
++	unsigned long fpll_rate;
++	bool on_fpll;		/* the mux select as last written */
++	unsigned long cur;	/* Hz, as last set */
 +	struct cpufreq_frequency_table *freq_table;
 +};
 +
-+static void cv1800_set_div(struct cv1800_cpufreq *priv, u32 reg,
-+			   unsigned long div)
++/* A write reads back stale for a moment on this SoC: wait for it. */
++static void cv1800_write(struct cv1800_cpufreq *priv, u32 reg, u32 mask, u32 val)
 +{
-+	u32 v = readl(priv->clk_base + reg);
++	void __iomem *a = priv->clk_base + reg;
++	u32 v;
++	int i;
 +
-+	v &= ~GENMASK(CV1800_DIV_SHIFT + CV1800_DIV_WIDTH - 1,
-+		      CV1800_DIV_SHIFT);
-+	writel(v | (div << CV1800_DIV_SHIFT), priv->clk_base + reg);
++	v = readl(a);
++	v = (v & ~mask) | (val & mask);
++	writel(v, a);
++
++	for (i = 0; i < 100; i++) {
++		if ((readl(a) & mask) == (val & mask))
++			return;
++		udelay(10);
++	}
++	dev_warn_once(priv->cpu_dev, "register %#x keeps %#x, %#x written\n",
++		      reg, readl(a), v);
 +}
 +
-+static bool cv1800_on_fpll(struct cv1800_cpufreq *priv)
++static void cv1800_set_div(struct cv1800_cpufreq *priv, u32 reg, unsigned long div)
 +{
-+	struct clk *parent = clk_get_parent(priv->cpu);
-+
-+	return parent && __clk_get_hw(parent) == __clk_get_hw(priv->fpll);
++	cv1800_write(priv, reg, GENMASK(CV1800_DIV_SHIFT + CV1800_DIV_WIDTH - 1,
++					CV1800_DIV_SHIFT),
++		     div << CV1800_DIV_SHIFT);
 +}
 +
-+static int cv1800_cpufreq_target_index(struct cpufreq_policy *policy,
-+				       unsigned int index)
++static void cv1800_select(struct cv1800_cpufreq *priv, bool fpll)
++{
++	cv1800_write(priv, 0x020, BIT(priv->regs->sel_shift),
++		     fpll ? 0 : BIT(priv->regs->sel_shift));
++	priv->on_fpll = fpll;
++}
++
++static unsigned long cv1800_pll_rate(u32 v)
++{
++	if (!PLL_PRE(v) || !PLL_POST(v))
++		return 0;
++	return CV1800_OSC_RATE * PLL_DIV(v) / (PLL_PRE(v) * PLL_POST(v));
++}
++
++/* The control word for a rate, in the integer mode: div / (pre * post) of
++ * the 25 MHz xtal, the VCO between 800 and 2500 MHz (TRM table 8.2).  The
++ * loop control follows the mainline rule for the divider.  Zero when the
++ * rate is out of reach.
++ */
++static u32 cv1800_mpll_word(struct cv1800_cpufreq *priv, unsigned long rate)
++{
++	static const unsigned long pres[] = { 1, 2, 4 };
++	static const unsigned long posts[] = { 1, 2, 4, 8 };
++	unsigned long mhz = rate / 1000000;
++	u32 cur = readl(priv->clk_base + CV1800_MPLL_CSR);
++	unsigned long pre, post, div, ictrl, test;
++	u32 word;
++
++	for (div = 127; div >= 1; div--) {
++		for (pre = 0; pre < 3; pre++) {
++			for (post = 0; post < 4; post++) {
++				unsigned long vco = 25 * div / pres[pre];
++
++				if (vco < 800 || vco > 2500)
++					continue;
++				if (25 * div == mhz * pres[pre] * posts[post])
++					goto found;
++			}
++		}
++	}
++	return 0;
++
++found:
++	/* 92 * (1 + mode) * (1 + ictrl) within (10 * div, 24 * div] */
++	test = 92 * (1 + ((cur >> 15) & 3));
++	for (ictrl = 0; ictrl < 8; ictrl++)
++		if (test * (1 + ictrl) > 10 * div && test * (1 + ictrl) <= 24 * div)
++			break;
++
++	word = cur & ~(GENMASK(6, 0) | GENMASK(14, 8) | GENMASK(23, 17) |
++		       GENMASK(26, 24));
++	word |= (div << 17) | (posts[post] << 8) | pres[pre] | (ictrl << 24);
++	return word;
++}
++
++static int cv1800_set_mpll(struct cv1800_cpufreq *priv, unsigned long rate)
++{
++	u32 word = cv1800_mpll_word(priv, rate);
++	void __iomem *status = priv->clk_base + CV1800_PLL_STATUS;
++	int i;
++
++	if (!word)
++		return -EINVAL;
++
++	cv1800_write(priv, CV1800_MPLL_CSR, GENMASK(26, 0), word);
++
++	for (i = 0; i < 20; i++) {
++		if (readl(status) & BIT(CV1800_MPLL_LOCK_BIT))
++			break;
++		udelay(10);
++	}
++	if (cv1800_pll_rate(readl(priv->clk_base + CV1800_MPLL_CSR)) != rate) {
++		dev_err(priv->cpu_dev, "mpll reads %lu Hz, %lu Hz written; the core stays on fpll\n",
++			cv1800_pll_rate(readl(priv->clk_base + CV1800_MPLL_CSR)), rate);
++		return -EIO;
++	}
++	return 0;
++}
++
++static unsigned long cv1800_current_rate(struct cv1800_cpufreq *priv)
++{
++	unsigned long rate;
++
++	if (priv->on_fpll)
++		rate = priv->fpll_rate /
++			((readl(priv->clk_base + priv->regs->slot1) >> CV1800_DIV_SHIFT) & CV1800_DIV_MAX);
++	else
++		rate = cv1800_pll_rate(readl(priv->clk_base + CV1800_MPLL_CSR)) /
++			((readl(priv->clk_base + priv->regs->slot0) >> CV1800_DIV_SHIFT) & CV1800_DIV_MAX);
++	return rate;
++}
++
++static int cv1800_cpufreq_target_index(struct cpufreq_policy *policy, unsigned int index)
 +{
 +	struct cv1800_cpufreq *priv = policy->driver_data;
 +	unsigned long rate = policy->freq_table[index].frequency * 1000UL;
-+	unsigned long fpll_rate = clk_get_rate(priv->fpll);
-+	bool on_fpll = cv1800_on_fpll(priv);
-+	unsigned long div;
++	unsigned long div = priv->fpll_rate / rate;
 +	int ret;
 +
-+	/* A rate fpll divides to is taken from fpll alone, never through
-+	 * the divider 1 slot: its divider is written first, so the switch
-+	 * lands on the rate.
++	/* A rate fpll divides to is taken from fpll alone: the divider of
++	 * its slot is written first, a live divider write is safe.
 +	 */
-+	div = fpll_rate / rate;
-+	if (div >= 2 && div <= CV1800_DIV_MAX && fpll_rate % rate == 0) {
-+		cv1800_set_div(priv, priv->divs->slot1, div);
-+		return on_fpll ? 0 : clk_set_parent(priv->cpu, priv->fpll);
++	if (div >= 2 && div <= CV1800_DIV_MAX && priv->fpll_rate % rate == 0) {
++		cv1800_set_div(priv, priv->regs->slot1, div);
++		cv1800_select(priv, true);
++		goto done;
 +	}
 +
 +	/* Everything else comes from mpll, retuned while the CPU sits on
-+	 * fpll at no more than the chip's stock limit.  The divider of the
-+	 * idle slot first, then the switch: the glitchless path of TRM ch.
-+	 * 8.5.1.
++	 * fpll at no more than the chip's stock limit.
 +	 */
-+	if (!on_fpll) {
-+		div = DIV_ROUND_UP(fpll_rate, CV1800_MAX_RATE);
-+		cv1800_set_div(priv, priv->divs->slot1,
-+			       clamp_val(div, 1, CV1800_DIV_MAX));
-+		ret = clk_set_parent(priv->cpu, priv->fpll);
-+		if (ret)
-+			return ret;
++	if (!priv->on_fpll) {
++		cv1800_set_div(priv, priv->regs->slot1,
++			       clamp_val(DIV_ROUND_UP(priv->fpll_rate, CV1800_MAX_RATE),
++					 1, CV1800_DIV_MAX));
++		cv1800_select(priv, true);
 +	}
-+	ret = clk_set_rate(priv->mpll, rate);
++	ret = cv1800_set_mpll(priv, rate);
 +	if (ret)
 +		return ret;
-+	if (clk_get_rate(priv->mpll) != rate) {
-+		dev_err(priv->cpu_dev, "mpll gives %lu Hz, %lu Hz wanted; the core stays on fpll\n",
-+			clk_get_rate(priv->mpll), rate);
-+		return -EIO;
-+	}
-+	cv1800_set_div(priv, priv->divs->slot0, 1);
-+	return clk_set_parent(priv->cpu, priv->mpll);
++	cv1800_set_div(priv, priv->regs->slot0, 1);
++	cv1800_select(priv, false);
++
++done:
++	priv->cur = rate;
++	return 0;
++}
++
++static unsigned int cv1800_cpufreq_get(unsigned int cpu)
++{
++	struct cpufreq_policy *policy = cpufreq_cpu_get(cpu);
++	struct cv1800_cpufreq *priv;
++	unsigned long rate;
++
++	if (!policy)
++		return 0;
++	priv = policy->driver_data;
++	rate = cv1800_current_rate(priv);
++	if (rate)
++		priv->cur = rate;
++	cpufreq_cpu_put(policy);
++	return priv->cur / 1000;
 +}
 +
 +static int cv1800_cpufreq_init(struct cpufreq_policy *policy)
@@ -177,6 +301,7 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +	struct cv1800_cpufreq *priv;
 +	struct device *cpu_dev = get_cpu_device(policy->cpu);
 +	struct device_node *clk_np;
++	unsigned long rate;
 +	int ret;
 +
 +	if (!cpu_dev)
@@ -187,9 +312,8 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +		return -ENOMEM;
 +
 +	priv->cpu_dev = cpu_dev;
-+	priv->divs = of_device_is_compatible(cpu_dev->of_node,
-+					      "arm,cortex-a53") ?
-+		&cv1800_a53_divs : &cv1800_c906_divs;
++	priv->regs = of_device_is_compatible(cpu_dev->of_node, "arm,cortex-a53") ?
++		&cv1800_a53_regs : &cv1800_c906_regs;
 +	clk_np = of_parse_phandle(cpu_dev->of_node, "clocks", 0);
 +	if (clk_np) {
 +		priv->clk_base = of_iomap(clk_np, 0);
@@ -200,19 +324,10 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +		goto free;
 +	}
 +
-+	priv->cpu = devm_clk_get_enabled(cpu_dev, "cpu");
-+	if (IS_ERR(priv->cpu)) {
-+		ret = PTR_ERR(priv->cpu);
-+		goto unmap;
-+	}
-+	priv->mpll = devm_clk_get(cpu_dev, "mpll");
-+	if (IS_ERR(priv->mpll)) {
-+		ret = PTR_ERR(priv->mpll);
-+		goto unmap;
-+	}
-+	priv->fpll = devm_clk_get(cpu_dev, "fpll");
-+	if (IS_ERR(priv->fpll)) {
-+		ret = PTR_ERR(priv->fpll);
++	priv->fpll_rate = cv1800_pll_rate(readl(priv->clk_base + CV1800_FPLL_CSR));
++	priv->on_fpll = !(readl(priv->clk_base + 0x020) & BIT(priv->regs->sel_shift));
++	if (!priv->fpll_rate) {
++		ret = -EINVAL;
 +		goto unmap;
 +	}
 +
@@ -228,22 +343,17 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +		goto remove_opp;
 +	}
 +
-+	/* Keep mpll running while the core is parked on fpll: once its only
-+	 * user is gone the clock framework switches the PLL off, and the
-+	 * switch back would land on a PLL that is still locking.
-+	 */
-+	ret = clk_prepare_enable(priv->mpll);
-+	if (ret)
-+		goto free_table;
++	rate = cv1800_current_rate(priv);
++	dev_info(cpu_dev, "fpll %lu MHz, the core on %s at %lu MHz\n",
++		 priv->fpll_rate / 1000000, priv->on_fpll ? "fpll" : "mpll",
++		 rate / 1000000);
 +
 +	policy->driver_data = priv;
-+	policy->clk = priv->cpu;
 +	policy->freq_table = priv->freq_table;
 +	policy->cpuinfo.transition_latency = 1000000;
++	policy->cur = rate / 1000;
 +	return 0;
 +
-+free_table:
-+	dev_pm_opp_free_cpufreq_table(cpu_dev, &priv->freq_table);
 +remove_opp:
 +	dev_pm_opp_of_remove_table(cpu_dev);
 +unmap:
@@ -257,19 +367,17 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +{
 +	struct cv1800_cpufreq *priv = policy->driver_data;
 +
-+	clk_disable_unprepare(priv->mpll);
-+	iounmap(priv->clk_base);
 +	dev_pm_opp_free_cpufreq_table(priv->cpu_dev, &priv->freq_table);
 +	dev_pm_opp_of_remove_table(priv->cpu_dev);
++	iounmap(priv->clk_base);
 +	kfree(priv);
 +}
 +
 +static struct cpufreq_driver cv1800_cpufreq_driver = {
-+	.flags		= CPUFREQ_NEED_INITIAL_FREQ_CHECK,
 +	.name		= "cv1800-cpufreq",
 +	.verify		= cpufreq_generic_frequency_table_verify,
 +	.target_index	= cv1800_cpufreq_target_index,
-+	.get		= cpufreq_generic_get,
++	.get		= cv1800_cpufreq_get,
 +	.init		= cv1800_cpufreq_init,
 +	.exit		= cv1800_cpufreq_exit,
 +};
