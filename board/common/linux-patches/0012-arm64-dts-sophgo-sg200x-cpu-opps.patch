@@ -4,8 +4,10 @@ Subject: [PATCH] arm64: dts: sophgo: sg200x: clocks and OPPs for the A53
 The A53 counterpart of the riscv change: clk_a53 is fed by mpll or fpll,
 so the cv1800 cpufreq driver can retune mpll with the core parked on
 fpll. The steps are the ones verified on the C906 of the SG2000 Duo
-Module 01 EVB; the A53 itself has not been run through them yet, and
-its nominal rate is 1000 MHz.
+Module 01 EVB; the A53 of the same board was run through 100..1200 MHz
+(1300 hangs the SoC), and its nominal rate is 1000 MHz. 800 MHz is the
+rate the core boots at on mpll: it is listed so that the cpufreq stats
+find the boot rate in the table and count from the first transition.
 
 --- a/arch/arm64/boot/dts/sophgo/sg2000.dtsi
 +++ b/arch/arm64/boot/dts/sophgo/sg2000.dtsi
@@ -18,7 +20,7 @@ its nominal rate is 1000 MHz.
  			compatible = "arm,cortex-a53";
  			device_type = "cpu";
  			reg = <0>;
-@@ -32,6 +32,52 @@
+@@ -32,6 +32,55 @@
  		};
  	};
  
@@ -48,6 +50,9 @@ its nominal rate is 1000 MHz.
 +		};
 +		opp-750000000 {
 +			opp-hz = /bits/ 64 <750000000>;
++		};
++		opp-800000000 {
++			opp-hz = /bits/ 64 <800000000>;
 +		};
 +		opp-850000000 {
 +			opp-hz = /bits/ 64 <850000000>;

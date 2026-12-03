@@ -213,8 +213,18 @@ static std::string kernel_console() {
 struct CpuFreq {
     bool present = false;
     long cur = 0, min = 0, max = 0;
+    std::string mode;          // optimal, efficient, performance or fixed
     std::vector<long> steps;   // kHz, as the kernel lists them
 };
+
+static bool cpufreq_mode_ok(const std::string& m) {
+    return m == "optimal" || m == "efficient" || m == "performance" || m == "fixed";
+}
+
+static std::string cpufreq_mode_name(const std::string& m) {
+    return m == "performance" ? "Performance" : m == "efficient" ? "Energy efficient"
+         : m == "fixed" ? "Fixed" : "Optimal";
+}
 
 static long read_long(const std::string& path) {
     std::string s = util::trim(util::read_file(path));
@@ -241,6 +251,13 @@ static CpuFreq cpufreq_state() {
     }
     if (c.steps.empty()) { c.steps.push_back(c.min); if (c.max != c.min) c.steps.push_back(c.max); }
     std::sort(c.steps.begin(), c.steps.end(), std::greater<long>());
+    // The mode as S04cpufreq reads it: from the conf; a conf from before the
+    // modes that holds one frequency is fixed, any other is optimal.
+    std::string conf = util::read_file("/etc/rnsbox/cpufreq.conf", 4096);
+    size_t m = conf.find("mode=");
+    if (m != std::string::npos && (m == 0 || conf[m - 1] == '\n'))
+        c.mode = util::trim(conf.substr(m + 5, conf.find('\n', m + 5) - (m + 5)));
+    if (!cpufreq_mode_ok(c.mode)) c.mode = c.min == c.max ? "fixed" : "optimal";
     return c;
 }
 
@@ -255,15 +272,20 @@ static long nearest_step(const CpuFreq& c, long khz) {
 // behind the EVB hung at 1250 MHz. The operator may still pick it.
 #define CPUFREQ_SAFE_MAX 1200000
 
-// The three modes are the same two limits: the top frequency held, the
-// default range (200 MHz .. 1000 MHz) under the governor, or capped at
-// 500 MHz.
-static void cpufreq_preset(const CpuFreq& c, const std::string& name, long& lo, long& hi) {
-    hi = nearest_step(c, 1000000);
-    lo = nearest_step(c, 200000);
-    if (name == "performance") lo = hi;
-    else if (name == "efficient") hi = std::min(nearest_step(c, 500000), hi);
-    if (lo > hi) lo = hi;
+// The four modes are the governor's pace (S04cpufreq), not four pairs of
+// limits: optimal, efficient and performance scale over the same range and
+// differ in how readily they climb and let go; fixed holds one frequency.
+// A mode button posted alone gives: a scaling mode keeps the range that is
+// set - the default 200 MHz .. 1000 MHz where it is no range - and fixed
+// takes the frequency it was posted with (freq=), else the top of the range.
+static void cpufreq_preset(const CpuFreq& c, const std::string& name, long freq, long& lo, long& hi) {
+    if (name == "fixed") {
+        hi = freq > 0 ? nearest_step(c, freq) : c.max;
+        lo = hi;
+        return;
+    }
+    hi = c.min < c.max ? c.max : nearest_step(c, 1000000);
+    lo = c.min < c.max ? c.min : nearest_step(c, 200000);
 }
 
 static std::string cpufreq_options(const CpuFreq& c, long sel) {
@@ -278,23 +300,27 @@ static std::string cpufreq_options(const CpuFreq& c, long sel) {
 static std::string cpufreq_section_html(const CpuFreq& c) {
     if (!c.present) return "";
     std::string base = web::base();
+    bool fixed = c.mode == "fixed";
     std::string s = "<section class=\"card\" id=\"cpufreq-card\">\n  <h3>CPU frequency</h3>\n";
     s += "  <table class=\"kv\">\n";
     s += "    <tr><th>Now</th><td>" + std::to_string(c.cur / 1000) + " MHz</td></tr>\n";
-    s += "    <tr><th>Range</th><td>" + std::to_string(c.min / 1000) + " &ndash; " +
-         std::to_string(c.max / 1000) + " MHz</td></tr>\n";
+    s += "    <tr><th>Mode</th><td>" + cpufreq_mode_name(c.mode) + "</td></tr>\n";
+    s += fixed ? "    <tr><th>Frequency</th><td>" + std::to_string(c.max / 1000) + " MHz</td></tr>\n"
+               : "    <tr><th>Range</th><td>" + std::to_string(c.min / 1000) + " &ndash; " +
+                 std::to_string(c.max / 1000) + " MHz</td></tr>\n";
     s += "  </table>\n";
     s += "  <div class=\"btnrow\">\n";
     for (const auto& m : std::vector<std::pair<const char*, const char*>>{
-             {"performance", "Performance"}, {"optimal", "Optimal"}, {"efficient", "Power saving"}}) {
-        // The mode the two limits amount to is marked; any other pair is none
-        long lo = 0, hi = 0;
-        cpufreq_preset(c, m.first, lo, hi);
-        bool on = lo == c.min && hi == c.max;
+             {"performance", "Performance"}, {"optimal", "Optimal"}, {"efficient", "Energy efficient"}}) {
         s += std::string("    <form method=\"post\" action=\"") + base + "/settings/cpufreq\">" +
              "<input type=\"hidden\" name=\"preset\" value=\"" + m.first + "\">" +
-             "<button type=\"submit\" class=\"btn\" aria-pressed=\"" + (on ? "true" : "false") + "\">" + m.second + "</button></form>\n";
+             "<button type=\"submit\" class=\"btn\" aria-pressed=\"" + (c.mode == m.first ? "true" : "false") + "\">" + m.second + "</button></form>\n";
     }
+    // Fixed carries its own frequency beside the button.
+    s += std::string("    <form method=\"post\" action=\"") + base + "/settings/cpufreq\" class=\"cpufreq-fixed\">" +
+         "<select name=\"freq\" aria-label=\"Fixed frequency\">" + cpufreq_options(c, c.max) + "</select>" +
+         "<input type=\"hidden\" name=\"preset\" value=\"fixed\">" +
+         "<button type=\"submit\" class=\"btn\" aria-pressed=\"" + (fixed ? "true" : "false") + "\">Fixed</button></form>\n";
     s += "  </div>\n";
     s += "  <form method=\"post\" action=\"" + base + "/settings/cpufreq\">\n";
     s += "    <label>Minimum frequency\n      <select name=\"min\">" + cpufreq_options(c, c.min) + "</select>\n    </label>\n";
@@ -302,8 +328,10 @@ static std::string cpufreq_section_html(const CpuFreq& c) {
     s += "    <p class=\"muted\">This chip holds about 1200 MHz at its stock voltage; above that it can hang.</p>\n";
     s += "    <p id=\"cpufreq-warn\" hidden><span class=\"badge warn\">unstable</span> "
          "Above 1200 MHz the box may freeze; the watchdog then reboots it and this limit is kept.</p>\n";
-    s += "    <div class=\"time-actions\"><span class=\"muted\">the frequency follows the load between the limits</span>"
-         "<button type=\"submit\" class=\"btn-primary\">Save &amp; apply</button></div>\n";
+    s += std::string("    <div class=\"time-actions\"><span class=\"muted\">") + (fixed ?
+         "Fixed holds one frequency; a range here returns to Optimal" :
+         "the frequency follows the load between the limits, at the pace of the mode") +
+         "</span><button type=\"submit\" class=\"btn-primary\">Save &amp; apply</button></div>\n";
     s += "  </form>\n";
     s += "  <script>function cfwarn(){var m=document.getElementById('cpufreq-max');"
          "document.getElementById('cpufreq-warn').hidden=!(+m.value>1200000);}cfwarn();</script>\n";
@@ -430,10 +458,17 @@ void cpufreq_set(const Request& req, Response& res) {
         return;
     }
     long lo = 0, hi = 0;
-    std::string preset = util::trim(req.f("preset"));
-    bool ok = !preset.empty();
+    std::string mode = c.mode, preset = util::trim(req.f("preset"));
+    bool ok = cpufreq_mode_ok(preset);
     if (ok) {
-        cpufreq_preset(c, preset, lo, hi);
+        // fixed: a frequency the kernel lists (never a typo), or none posted
+        std::string fr = util::trim(req.f("freq"));
+        bool digits = true;
+        for (char ch : fr) if (!isdigit((unsigned char)ch)) digits = false;
+        long freq = digits ? atol(fr.c_str()) : 0;
+        ok = preset != "fixed" || freq == 0 || freq == nearest_step(c, freq);
+        cpufreq_preset(c, preset, freq, lo, hi);
+        mode = preset;
     } else {
         std::string a = util::trim(req.f("min")), b = util::trim(req.f("max"));
         ok = !a.empty() && !b.empty();
@@ -444,24 +479,28 @@ void cpufreq_set(const Request& req, Response& res) {
             // only frequencies the kernel lists, so the conf never carries a typo
             ok = lo == nearest_step(c, lo) && hi == nearest_step(c, hi) && lo <= hi;
         }
+        // A range leaves fixed for optimal; a range collapsed onto one
+        // frequency is fixed, as S04cpufreq reads it.
+        if (ok) mode = lo == hi ? "fixed" : (c.mode == "fixed" ? "optimal" : c.mode);
     }
     if (!ok) {
         render::redirect_flash(res, settings_redirect(), "error",
-            "CPU frequency limits are invalid: pick a listed minimum not above the maximum.");
+            "CPU frequency settings are invalid: pick a listed frequency, and a listed minimum not above the maximum.");
         return;
     }
     util::write_file_atomic("/etc/rnsbox/cpufreq.conf",
-                            "min=" + std::to_string(lo) + "\nmax=" + std::to_string(hi) + "\n", 0644);
+                            "mode=" + mode + "\nmin=" + std::to_string(lo) + "\nmax=" + std::to_string(hi) + "\n", 0644);
     std::string reason;
     if (!web::run_init("S04cpufreq", "reload", &reason)) {
         render::redirect_flash(res, settings_redirect(), "error",
-            "Limits saved, but S04cpufreq failed to apply them" +
+            "Settings saved, but S04cpufreq failed to apply them" +
             (reason.empty() ? std::string(".") : ": " + reason + "."));
         return;
     }
-    std::string msg = "CPU frequency " + (lo == hi ? std::string("held at ") + std::to_string(hi / 1000) + " MHz."
-                                                   : std::string("limited to ") + std::to_string(lo / 1000) +
-                                                         " \xE2\x80\x93" + std::to_string(hi / 1000) + " MHz.");
+    std::string msg = mode == "fixed"
+        ? "CPU frequency held at " + std::to_string(hi / 1000) + " MHz."
+        : "CPU frequency " + cpufreq_mode_name(mode) + ": follows the load between " + std::to_string(lo / 1000) +
+          " \xE2\x80\x93" + std::to_string(hi / 1000) + " MHz.";
     if (hi > CPUFREQ_SAFE_MAX)
         msg += " Above 1200 MHz this chip can hang: the watchdog reboots the box if it does.";
     render::redirect_flash(res, settings_redirect(), hi > CPUFREQ_SAFE_MAX ? "warn" : "success", msg);

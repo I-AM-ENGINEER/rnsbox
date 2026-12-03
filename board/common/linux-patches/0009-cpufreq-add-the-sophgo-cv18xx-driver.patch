@@ -20,8 +20,9 @@ back after clk_set_rate(mpll, r) was the rate of the request before, so
 every switch failed its own check.
 
 The default governor is powersave (the lowest OPP) until S04cpufreq sets
-the limits and ondemand: a policy that starts with ondemand would take the
-top OPP of the table while init is still running, before the limits exist.
+the limits and conservative, the governor of its scaling modes: a policy
+that starts with a load-following governor takes the top OPP of the table
+while init is still running, before the limits exist.
 
 Before the first switch both slots are put as the TRM defines them: the
 core's own slot on mpll, the park slot on fpll (its only source), the
@@ -30,9 +31,10 @@ boot, and cpufreq-dt, which took the OPP table on the first arm64 image,
 left the A53 on mipimpll and a source the TRM does not define in the park
 slot.
 
-The steps verified on the EVB by register writes: 100..1200 MHz stable
-on the C906, 1250 and above hang; on the A53 fpll/2, MPLL 800 -> 1000,
-back, and fpll/15.
+The steps verified on the EVB: on the C906 100..1200 MHz stable by
+register writes, 1250 and above hang; on the A53 every OPP of 100..1200
+MHz through the driver itself (800 MHz by its register sequence), 1300
+hangs the SoC.
 
 --- a/drivers/cpufreq/Kconfig
 +++ b/drivers/cpufreq/Kconfig
