@@ -152,7 +152,7 @@ __BLE_RNODE_WARN__
     var STAGES={hash:'Reading the upload',index:'Reading the file index of the image',
                 files:'Unpacking the system files',tree:'Assembling the file tree',
                 boot:'Boot partition files',check:'Checking'};
-    var timer=null, busy=false;
+    var timer=null, busy=false, waitStart=0;
     function poll(ms){ clearTimeout(timer); timer=setTimeout(status,ms); }
     function fail(msg){
       show('su-progress',false); show('su-staged',false); show('su-upload',true);
@@ -193,12 +193,24 @@ __BLE_RNODE_WARN__
         return;
       }
       if(d.progress && d.progress.stage==='failed'){ fail(d.progress.error); return; }
+      // Right after "prepare" the unpacker may still be starting: its
+      // progress file appears with the first stage. Keep asking, or the card
+      // falls back to the upload form while the box works on unseen.
+      if(waitStart && Date.now()-waitStart<90000){
+        show('su-progress',true); show('su-upload',false); show('su-staged',false);
+        $('su-stage').textContent='The box is unpacking the image'; $('su-pct').textContent='';
+        poll(1500); return;
+      }
+      waitStart=0;
       show('su-progress',false); show('su-staged',false); show('su-upload',true);
     }
+    // A poll that fails (the box busy, rebooting) is retried while the card
+    // is in a sequence: a stalled card must not sit on a stale picture.
     function status(){
       if(busy) return;
       fetch(B+'/settings/sysup/status',{credentials:'same-origin',cache:'no-store'})
-        .then(function(r){ return r.json(); }).then(render).catch(function(){});
+        .then(function(r){ return r.json(); }).then(render)
+        .catch(function(){ if(waitStart||timer) poll(3000); });
     }
     // The image goes in 192 KiB pieces (the server's cap per request). The
     // bar follows the bytes on the wire of the piece being sent, and the
@@ -260,7 +272,7 @@ __BLE_RNODE_WARN__
       post('begin','size='+f.size)
         .then(function(j){ if(j.error) throw new Error(j.error); return chunks(f); })
         .then(function(){ return post('prepare','sha256='+encodeURIComponent($('su-sha').value.trim())); })
-        .then(function(j){ if(j.error) throw new Error(j.error); busy=false; btn.disabled=false; status(); })
+        .then(function(j){ if(j.error) throw new Error(j.error); busy=false; btn.disabled=false; waitStart=Date.now(); status(); })
         .catch(function(e){ busy=false; btn.disabled=false; fail(e.message||String(e)); });
     });
     $('su-discard').addEventListener('click',function(){
