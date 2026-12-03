@@ -10,25 +10,34 @@ had no LED node until 2026-12-03.
 
 Now sg2000-milkv-duo-module-01-evb-common.dtsi carries the board: model,
 aliases, console, the WL_REG_ON regulator, the LED, the SD / SDIO / eMMC
-hosts with their pins, the USB gadget, UART1-4 and the header buses.  It
-lives in the riscv directory and the arm64 board file reaches it as
+hosts with their pins, the Ethernet port with its MDIO mux, the SARADC
+and the DMA controller, the USB gadget, UART1-4 and the header buses.
+It lives in the riscv directory and the arm64 board file reaches it as
 <riscv/sophgo/...>, the way the arm64 sg2000.dtsi reaches cv180x.dtsi.
 The two board files include it and keep what their boot chain and their
 core need:
 
   riscv  the OpenSBI reserved-memory, the mmc aliases, SD at 25 MHz in
          PIO (sdhci-caps-mask), uart0 at the 96 MHz its U-Boot leaves
-         behind, the eMMC pads at 1.8 V with the reset pad, gmac0 / mdio
-         / saradc / dmac on;
+         behind, the eMMC pads at 1.8 V with the reset pad;
   arm64  the module's compatible string, uart0 with a pinctrl state and
          the stock clocks, SD without SDIO/MMC, the radio powered through
          vmmc-supply, the eMMC pads at 3.3 V.
 
-Both DTBs describe the same hardware as before, property for property
-(phandle numbers aside): the old and the new sources of each core were
-compiled against the same dtsi files and the blobs compared.  The riscv
-board file no longer re-declares the watchdog the SoC dtsi carries (the
-same node with the same properties).
+The A53 side also gets what only the riscv file had enabled: gmac0,
+the MDIO mux, the SARADC and the DMA controller - properties of the
+board, not of a core.  With them the port works on the A53 too: on the
+arm64 EVB (2026-12-04) eth0 appears, the internal PHY is found behind
+the mux (mdio_mux-0.0:01) and the link comes up at 100 Mbps.  The
+kernel has no driver for the SARADC or the DMA controller, so those
+two nodes change nothing yet.
+
+The riscv DTB describes the same hardware as before, property for
+property; the arm64 one differs by those four status properties (the
+old and the new sources of each core were compiled against the same
+dtsi files and the blobs compared).  The riscv board file no longer
+re-declares the watchdog the SoC dtsi carries (the same node with the
+same properties).
 
 diff --git a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
 index a281fee..df564d2 100644
@@ -142,10 +151,10 @@ index a281fee..df564d2 100644
  };
 diff --git a/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts b/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts
 new file mode 100644
-index 0000000..1f42a01
+index 0000000..9156652
 --- /dev/null
 +++ b/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,99 @@
 +// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 +
 +/dts-v1/;
@@ -221,22 +230,6 @@ index 0000000..1f42a01
 +	};
 +};
 +
-+&dmac {
-+	status = "okay";
-+};
-+
-+&gmac0 {
-+	status = "okay";
-+};
-+
-+&mdio {
-+	status = "okay";
-+};
-+
-+&saradc {
-+	status = "okay";
-+};
-+
 +&sdhci0 {
 +	min-frequency = <400000>; // 400Khz
 +	max-frequency = <25000000>; // 25 MHz: the 50 MHz HS re-init breaks SD on this EVB
@@ -263,10 +256,10 @@ index 0000000..1f42a01
 +};
 diff --git a/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi
 new file mode 100644
-index 0000000..80432ad
+index 0000000..6d20ad7
 --- /dev/null
 +++ b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,296 @@
 +// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 +
 +#include <dt-bindings/clock/sophgo,cv1800.h>
@@ -282,9 +275,9 @@ index 0000000..80432ad
 + *
 + * Headless RNSBox shape: uart0 console + SD (sdhci0) + the module's eMMC on
 + * the dedicated SG2000 eMMC controller (the uSD slot stays the boot medium)
-+ * + the -W module's AIC8800 SDIO wifi + DWC2 gadget on the OTG port + the
-+ * buses the 26-pin header can carry (the portal's Pins tab) + the blue
-+ * state LED.
++ * + the -W module's AIC8800 SDIO wifi + the Gigabit port + DWC2 gadget on
++ * the OTG port + the buses the 26-pin header can carry (the portal's Pins
++ * tab) + the blue state LED.
 + */
 +
 +/ {
@@ -332,6 +325,24 @@ index 0000000..80432ad
 +
 +&osc {
 +	clock-frequency = <25000000>;
++};
++
++/* The board's Gigabit port (the SoC's internal PHY behind the MDIO mux),
++ * the SARADC and the DMA controller. */
++&dmac {
++	status = "okay";
++};
++
++&gmac0 {
++	status = "okay";
++};
++
++&mdio {
++	status = "okay";
++};
++
++&saradc {
++	status = "okay";
 +};
 +
 +&pinctrl {
