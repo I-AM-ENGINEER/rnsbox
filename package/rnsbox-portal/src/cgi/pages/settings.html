@@ -115,7 +115,7 @@ __BLE_RNODE_WARN__
       <span id="su-stage"></span>
       <span id="su-pct"></span>
     </div>
-    <div class="meter"><div class="meter-fill" id="su-bar" style="width:0%"></div></div>
+    <div class="meter"><div class="meter-fill run" id="su-bar" style="width:0%"></div></div>
   </div>
 
   <p id="su-error" hidden><span class="badge err">not accepted</span> <span id="su-error-text"></span></p>
@@ -170,11 +170,13 @@ __BLE_RNODE_WARN__
           : '<span class="badge err">failed</span> '+esc(r.version)+': '+esc(r.error||'');
       }
       if(d.progress && d.progress.stage!=='failed'){
-        var s=d.progress, pct=s.total?Math.floor(100*s.done/s.total):0;
+        // A stage with a byte total fills the bar; one without (boot files,
+        // the tree) leaves it where the last one ended.
+        var s=d.progress, bytes=s.total>1;
         show('su-progress',true); show('su-upload',false); show('su-staged',false); show('su-error',false);
         $('su-stage').textContent=STAGES[s.stage]||s.stage;
-        $('su-pct').textContent=s.total?mib(s.done)+' / '+mib(s.total):'';
-        $('su-bar').style.width=pct+'%';
+        $('su-pct').textContent=bytes?mib(s.done)+' / '+mib(s.total):'';
+        if(bytes){ $('su-bar').style.width=Math.floor(100*s.done/s.total)+'%'; }
         poll(1500);
         return;
       }
