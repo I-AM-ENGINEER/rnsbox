@@ -18,26 +18,12 @@ std::string pages_dir() {
     return d && *d ? std::string(d) : std::string("/usr/share/rnsbox-portal/pages");
 }
 
-// NomadNet tab only when the client is installed AND enabled in
-// /etc/rnsbox/nomadnet.conf. On the core image (no python-nomadnet) it would
-// be a dead link, so it is left out of the nav entirely.
+// NomadNet tab whenever the client is installed. The tab's TUI starts on
+// demand; `enabled` in /etc/rnsbox/nomadnet.conf says only whether the node
+// daemon runs at boot, so it does not gate the tab. On the core image (no
+// python-nomadnet) it would be a dead link, so it is left out of the nav.
 bool nomadnet_on() {
-    if (::access("/usr/bin/nomadnet", X_OK) != 0) return false;
-    std::string c = util::read_file("/etc/rnsbox/nomadnet.conf", 4096);
-    size_t p = 0;
-    while (p < c.size()) {
-        size_t e = c.find('\n', p);
-        if (e == std::string::npos) e = c.size();
-        std::string line = c.substr(p, e - p);
-        size_t s = line.find_first_not_of(" \t");
-        if (s != std::string::npos) line = line.substr(s);
-        if (line.compare(0, 8, "enabled=") == 0) {
-            std::string v = util::trim(line.substr(8));
-            return v == "yes" || v == "1" || v == "true" || v == "on";
-        }
-        p = e + 1;
-    }
-    return false;
+    return ::access("/usr/bin/nomadnet", X_OK) == 0;
 }
 
 std::string pct(const std::string& s) {

@@ -55,7 +55,6 @@ allowed() {
         etc/inittab)                            return 0 ;; # console/boot wiring
         etc/securetty)                          return 0 ;;
         usr/share/udhcpc/default.script)        return 0 ;;
-        etc/rnsbox/nomadnet.conf)               return 0 ;; # ht+mil outlier pair (common ships the majority default)
         etc/rnsbox/slip.conf)                   return 0 ;; # per-board SLIP modem wiring; ht/opi happen to match
         *)                                      return 1 ;;
     esac
