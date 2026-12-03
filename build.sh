@@ -300,6 +300,23 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
                 rm -rf "$ODIR"/build/python3-3.*
             fi
         fi
+        # The same for every package whose optional parts the config turns
+        # on: e2fsprogs built before RESIZE2FS=y ships without resize2fs,
+        # and S02resizefs then cannot grow the rootfs - it stayed at the
+        # image's size on a 58 GB card (Duo Module 01 EVB, rv64 2026-12-01,
+        # arm64 2026-12-03). A package whose promised file is missing is
+        # built again; a tree that has not built it yet builds it right.
+        rnsbox_promise() {    # <config symbol> <package> <file under target/>
+            grep -q "^$1=y" "$ODIR/.config" || return 0
+            [ -e "$ODIR/target/$3" ] && return 0
+            ls -d "$ODIR"/build/"$2"-* >/dev/null 2>&1 || return 0
+            echo ">> $2 was built without $3 ($1) - rebuilding it"
+            rm -rf "$ODIR"/build/"$2-"*
+        }
+        rnsbox_promise BR2_PACKAGE_E2FSPROGS e2fsprogs sbin/e2fsck
+        rnsbox_promise BR2_PACKAGE_E2FSPROGS_RESIZE2FS e2fsprogs sbin/resize2fs
+        rnsbox_promise BR2_PACKAGE_DHCPCD dhcpcd usr/sbin/dhcpcd
+        rnsbox_promise BR2_PACKAGE_XZ xz usr/bin/xz
         make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT" olddefconfig
     }
 
