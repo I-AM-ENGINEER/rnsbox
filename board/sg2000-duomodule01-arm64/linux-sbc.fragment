@@ -213,27 +213,3 @@ CONFIG_AHCI_ROCKCHIP=m
 
 # smaller Image for the router image
 CONFIG_CC_OPTIMIZE_FOR_SIZE=y
-
-# CPU frequency of the A53 (board/common patches 0008, 0009, 0012): the
-# cv1800 driver and every governor built in - the image installs no modules.
-# S04cpufreq picks conservative for its scaling modes and performance for
-# the fixed one; the Settings card sets the mode and the limits.
-CONFIG_SOPHGO_CV1800_CPUFREQ=y
-CONFIG_CPU_FREQ_GOV_POWERSAVE=y
-CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
-
-# Powersave (the lowest OPP) until S04cpufreq has set the limits, as on the
-# rv64 boards. The default of linux.config, schedutil, follows the load: at
-# the policy's start it takes the top OPP of the table - 1500 MHz, half over
-# the A53's 1000 - while init is still running. The first arm64 image with
-# the driver never came up (Duo Module 01 EVB, 2026-12-03).
-# CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL is not set
-CONFIG_CPU_FREQ_DEFAULT_GOV_POWERSAVE=y
-
-# Not through cpufreq-dt: it found the OPP table first on the first arm64
-# image (2026-12-03) and scaled through the clock framework, which took
-# whatever parent divides to the rate - the A53 ran from mipimpll - and
-# wrote a source the TRM does not define into the fpll slot. The cv1800
-# driver parks the core on fpll for every MPLL retune; its steps were run
-# on the A53 by register writes the same day.
-# CONFIG_CPUFREQ_DT is not set
