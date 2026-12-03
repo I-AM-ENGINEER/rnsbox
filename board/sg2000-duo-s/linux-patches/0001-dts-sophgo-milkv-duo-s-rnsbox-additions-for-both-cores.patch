@@ -1,0 +1,149 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] dts: sophgo: what RNSBox adds to the Milk-V Duo S is one file, for both cores
+
+The riscv and the arm64 board file of the Duo S are the same upstream
+file, and RNSBox added the same things to each of them by hand: USB
+gadget mode, UART1-3, the header buses with their aliases and a spidev,
+the blue state LED - four patches on the riscv side, three on the arm64
+side.  What one got, the other missed: the arm64 board never had the LED
+node, so the portal's LED setting had no LED class device there.
+
+The additions live in sg2000-milkv-duo-s-rnsbox.dtsi now (the riscv
+directory, reached from arm64 as <riscv/sophgo/...>, the way the arm64
+sg2000.dtsi reaches cv180x.dtsi); upstream's board files stay as they
+are and each of them includes the file at its end.  One patch replaces
+the seven.
+
+The riscv DTB is the same description as before, property for property;
+the arm64 one differs by the LED node alone (the old and the new sources
+of each core were compiled against the same dtsi files and the blobs
+compared).
+
+diff --git a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-s.dts b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-s.dts
+index 78a2578..35420ce 100644
+--- a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-s.dts
++++ b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-s.dts
+@@ -242,3 +242,6 @@
+ 	dr_mode = "host";
+ 	status = "okay";
+ };
++
++/* RNSBox additions, shared with the other core. */
++#include <riscv/sophgo/sg2000-milkv-duo-s-rnsbox.dtsi>
+diff --git a/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s-rnsbox.dtsi b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s-rnsbox.dtsi
+new file mode 100644
+index 0000000..377f561
+--- /dev/null
++++ b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s-rnsbox.dtsi
+@@ -0,0 +1,100 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++
++#include <dt-bindings/gpio/gpio.h>
++
++/*
++ * What RNSBox adds to the Milk-V Duo S, for the C906 (riscv) and the A53
++ * (arm64) board file alike. Upstream's sg2000-milkv-duo-s.dts stays as it
++ * is on both sides; each of them includes this file at its end (the arm64
++ * one as <riscv/sophgo/...>, the way the arm64 sg2000.dtsi reaches
++ * cv180x.dtsi), so what comes later here wins.
++ */
++
++&usb {
++	/*
++	 * RNSBox talks to the world through the DWC2 gadget (CDC-NCM portal
++	 * on the USB-C port), not as a host.
++	 */
++	dr_mode = "peripheral";
++};
++
++/*
++ * UART1 is the HaLow modem / SLIP port; UART2 and UART3 are free for the
++ * header. No pinctrl states and no clock changes here: the vendor
++ * bootloader leaves cam0_200 at 25 MHz, so the UARTs stay at their
++ * 1,562,500 baud ceiling (slip.conf ships 1.5 Mbaud), and the pads are
++ * routed at run time by the portal's Pins tab (S30pinmux).
++ */
++&uart1 {
++	status = "okay";
++};
++
++&uart2 {
++	status = "okay";
++};
++
++&uart3 {
++	status = "okay";
++};
++
++/*
++ * Buses the header can carry (the portal's Pins tab). Every controller a
++ * route of the board's pin map can reach is enabled, without pinctrl
++ * states: S30pinmux (rnsbox-portal pins-apply) sets the pad-mux registers
++ * for the saved assignment at boot and after a change, so moving a port to
++ * other pins needs no device-tree change. The aliases fix the /dev names
++ * the pin map refers to.
++ */
++/ {
++	aliases {
++		serial1 = &uart1;
++		serial2 = &uart2;
++		serial3 = &uart3;
++		i2c1 = &i2c1;
++		i2c2 = &i2c2;
++		i2c3 = &i2c3;
++		spi3 = &spi3;
++	};
++};
++
++&i2c1 {
++	status = "okay";
++};
++
++&i2c2 {
++	status = "okay";
++};
++
++&i2c3 {
++	status = "okay";
++};
++
++&spi3 {
++	status = "okay";
++
++	/* A bare SPI device driven from userspace; the Pins tab routes the pads. */
++	spidev@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
++};
++
++/ {
++	/*
++	 * The blue state LED; the Pins tab's LED setting (led.py) drives it.
++	 * The board's LED is driven by the kernel (LEDS_GPIO), so the portal
++	 * never writes the GPIO data register from user space: on these SoCs a
++	 * heartbeat through /dev/mem rewrote the whole register and dropped
++	 * WL_REG_ON of the radio with it. The pad mux still comes from S33led.
++	 */
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			label = "milkv-duo-s:blue:status";
++			gpios = <&porta 29 GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++};
+diff --git a/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s.dts b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s.dts
+index 78a2578..8b3ed42 100644
+--- a/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s.dts
++++ b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-s.dts
+@@ -242,3 +242,6 @@
+ 	dr_mode = "host";
+ 	status = "okay";
+ };
++
++/* RNSBox additions, shared with the other core. */
++#include "sg2000-milkv-duo-s-rnsbox.dtsi"
