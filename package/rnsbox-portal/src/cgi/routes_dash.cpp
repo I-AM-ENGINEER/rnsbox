@@ -86,7 +86,6 @@ static std::string fmt_uptime(long s) {
 // labels as the /dashboard/data patch() below.
 static std::string clock_badge(const std::string& src) {
     if (src == "ntp")     return "<span class=\"badge ok\">NTP</span>";
-    if (src == "rns")     return "<span class=\"badge ok\">Reticulum</span>";
     if (src == "rtc")     return "<span class=\"badge ok\">RTC</span>";
     if (src == "browser") return "<span class=\"badge ok\">browser</span>";
     return "<span class=\"badge warn\">none</span>";
@@ -377,8 +376,10 @@ static std::string rnode_card_html(const std::string& base) {
     else
         status = "<span class=\"badge warn\">not applied yet</span>";
 
-    std::string name = ble && !rc.ble_name.empty() ? rc.ble_name : rc.name;
-    std::string addr = ble ? rc.ble_address : rc.device;
+    // The name the modem advertises ("RNode 2D3B"), as far as it is known,
+    // not the interface's name in the rnsd config; the page keeps it current.
+    std::string name = rnode_display_name(ble, rc.ble_name, rc.name);
+    std::string addr = ble ? rnode_ble_live_address(rc.ble_address) : rc.device;
     std::string addr_label = ble ? "BLE address" : "USB device";
 
     int bw_khz = atoi(rc.bandwidth.c_str()) / 1000;
@@ -411,7 +412,7 @@ static std::string rnode_card_html(const std::string& base) {
         "    <h3>RNode LoRa</h3>\n"
         "    <table class=\"kv\">\n"
         "      <tr><th>Status</th><td>" + status + "</td></tr>\n"
-        "      <tr><th>Name</th><td>" + E(name) + "</td></tr>\n"
+        "      <tr><th>Name</th><td id=\"d-rnode-name\">" + E(name) + "</td></tr>\n"
         "      <tr><th>" + addr_label + "</th><td class=\"mono\">" + E(addr.empty() ? "—" : addr) + "</td></tr>\n"
         "      <tr><th>Radio</th><td>" + E(radio) + "</td></tr>\n"
         "      <tr><th>Airtime</th><td>" + airtime + "</td></tr>\n"

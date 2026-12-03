@@ -156,7 +156,7 @@ __HALOW_SCRIPT__
       document.getElementById('d-cpufreq-row').hidden=false;
       setText('d-cpufreq', s.cpu_mhz+' MHz');
     }
-    var cm={ntp:'NTP',rns:'Reticulum',rtc:'RTC',browser:'browser'}, cs=cm.hasOwnProperty(d.clock_source)?cm[d.clock_source]:'';
+    var cm={ntp:'NTP',rtc:'RTC',browser:'browser'}, cs=cm.hasOwnProperty(d.clock_source)?cm[d.clock_source]:'';
     setHTML('d-clock', cs?'<span class="badge ok">'+esc(cs)+'</span>':'<span class="badge warn">none</span>');
     if(m.total_mb){
       var pct=m.used_pct||0;
@@ -257,6 +257,19 @@ __HALOW_SCRIPT__
     setText('d-wifi-ap-mac', (apOn && ap.active && ap.mac) ? ap.mac : '—');
     setText('d-wifi-ap-rxtx', (apOn && ap.active) ? ((ap.rx||'0')+' / '+(ap.tx||'0')) : '—');
   }
+  // The RNode card names the modem as it advertises itself; BlueZ may have
+  // seen it only after the page was painted (a modem paired or switched on
+  // later). /reticulum/rnode/status reads two small files, no process.
+  function rnodeName(){
+    var n = document.getElementById('d-rnode-name');
+    if (!n || document.hidden) return;
+    fetch('__BASE__/reticulum/rnode/status', {cache: 'no-store', credentials: 'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if (d && d.name) n.textContent = d.name; })
+      .catch(function(){});
+  }
+  rnodeName();
+  setInterval(rnodeName, 10000);
   function loadWifi(){
     fetch('__BASE__/wifi/status', {cache: 'no-store', credentials: 'same-origin'})
       .then(function(r){ return r.json(); })
