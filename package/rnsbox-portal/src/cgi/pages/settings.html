@@ -242,15 +242,33 @@ __BLE_RNODE_WARN__
           var j=null;
           try{ j=JSON.parse(x.responseText); }catch(e){}
           if(x.status!==200 || !j || j.error){
-            reject(new Error((j&&j.error)||('the box answered HTTP '+x.status)));
-            return;
+            var why=(j&&j.error)||('the box answered HTTP '+x.status);
+            // A refused or failed piece is not a lost upload: the card asks
+            // how much of the file the box holds and goes on from there
+            // (the server's parser races a piece now and then, 2026-12-03).
+            if(x.status===400 || x.status===500 || x.status===507){ reject(new Error(why)); return; }
+            resume(end,why); return;
           }
+          retries=0;
           off=j.off; draw(0,false);
           next();
         };
-        x.onerror=function(){ reject(new Error('the connection to the box broke')); };
-        x.ontimeout=function(){ reject(new Error('the box did not answer a piece for 120 s')); };
+        x.onerror=function(){ resume(end,'the connection to the box broke'); };
+        x.ontimeout=function(){ resume(end,'the box did not answer a piece for 120 s'); };
         x.send(part);
+      }
+      var retries=0;
+      function resume(end,why){
+        if(++retries>3){ reject(new Error(why)); return; }
+        $('su-pct').textContent+=' \u00b7 retrying';
+        fetch(B+'/settings/sysup/status',{credentials:'same-origin',cache:'no-store'})
+          .then(function(r){ return r.json(); })
+          .then(function(s){
+            var at=s.uploaded;
+            if(typeof at!=='number' || at<off || at>end || s.error){ throw new Error(why); }
+            off=at; draw(0,false); next();
+          })
+          .catch(function(e){ reject(e instanceof Error?e:new Error(why)); });
       }
       var reject;
       function next(){
@@ -278,10 +296,13 @@ __BLE_RNODE_WARN__
     $('su-discard').addEventListener('click',function(){
       post('clear').then(status).catch(function(){});
     });
+    // Any answer from the box means it is back (the session does not survive
+    // the reboot, so the answer is a refusal): the page then starts over.
+    // /version.txt is not under the portal's base on every board.
     function waitBack(secs){
       setTimeout(function(){
-        fetch(B+'/version.txt',{cache:'no-store'})
-          .then(function(r){ if(!r.ok) throw 0; location.reload(); })
+        fetch(B+'/settings/sysup/status',{credentials:'same-origin',cache:'no-store'})
+          .then(function(){ location.reload(); })
           .catch(function(){ waitBack(5); });
       }, secs*1000);
     }
