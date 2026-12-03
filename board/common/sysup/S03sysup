@@ -17,9 +17,10 @@
 #
 # It runs under the box's own clock mode (S04cpufreq, applied here early).
 # The boot default is the lowest OPP, on which the install takes minutes;
-# and the plain "performance" governor is no better: it takes the top OPP
-# of the table, above the limit the mode sets (1200 MHz against the 1000 of
-# the default - the A53 of the arm64 EVB stopped there, 2026-12-03).
+# and the plain "performance" governor is no better: until S04cpufreq has
+# set the limits, it takes the top OPP of the table, which is the vendor's
+# (1500 MHz against the 1000 MHz of the default mode - the A53 of the
+# arm64 EVB stopped there, 2026-12-03, before this script said a word).
 #
 # And before S06watchdog: the kernel feeds a watchdog armed at probe for
 # boot-timeout-sec only, so the install feeds it itself - longer than that
