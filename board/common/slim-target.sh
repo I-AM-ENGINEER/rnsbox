@@ -43,7 +43,7 @@ fi
 
 # The universal init scripts (S10hostname, S10consoleuser, S11console,
 # S34wifimac, S51pycompile, S80telemetry, S81rnode, S83mon, S83telemetry,
-# S88rnstime, S99diag) ship from board/common/rootfs-overlay, which every
+# S99diag) ship from board/common/rootfs-overlay, which every
 # defconfig lists ahead of its own overlay - no install blocks here. Only
 # pieces that must react to TARGET_DIR contents (or land at two paths, like
 # zshrc) are still installed from this script.
