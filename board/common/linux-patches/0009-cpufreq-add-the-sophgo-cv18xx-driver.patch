@@ -23,8 +23,16 @@ The default governor is powersave (the lowest OPP) until S04cpufreq sets
 the limits and ondemand: a policy that starts with ondemand would take the
 top OPP of the table while init is still running, before the limits exist.
 
-The steps verified on the EVB by register writes: 100..1200 MHz stable,
-1250 and above hang.
+Before the first switch both slots are put as the TRM defines them: the
+core's own slot on mpll, the park slot on fpll (its only source), the
+dividers taken from their registers. U-Boot rewrites neither on a warm
+boot, and cpufreq-dt, which took the OPP table on the first arm64 image,
+left the A53 on mipimpll and a source the TRM does not define in the park
+slot.
+
+The steps verified on the EVB by register writes: 100..1200 MHz stable
+on the C906, 1250 and above hang; on the A53 fpll/2, MPLL 800 -> 1000,
+back, and fpll/15.
 
 --- a/drivers/cpufreq/Kconfig
 +++ b/drivers/cpufreq/Kconfig
@@ -58,7 +66,7 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
  obj-$(CONFIG_ARM_STI_CPUFREQ)		+= sti-cpufreq.o
 --- /dev/null
 +++ b/drivers/cpufreq/cv1800-cpufreq.c
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,392 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * CPU frequency scaling for Sophgo CV18XX/SG200X (C906, Cortex-A53).
@@ -94,6 +102,10 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +#define CV1800_DIV_SHIFT	16
 +#define CV1800_DIV_WIDTH	4
 +#define CV1800_DIV_MAX		15
++#define CV1800_DIV_REG_BIT	3		/* divide factor from the register, not the initial value */
++#define CV1800_SRC_SHIFT	8
++#define CV1800_SRC_MPLL		3		/* clk_src of the core's own slot: mpll */
++#define CV1800_SRC_FPLL		0		/* clk_src of the park slot: fpll, the only one it takes */
 +#define CV1800_OSC_RATE		25000000UL	/* the PLLs count from xtal */
 +#define CV1800_FPLL_CSR		0x910
 +#define CV1800_MPLL_CSR		0x908
@@ -148,8 +160,14 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +static void cv1800_set_div(struct cv1800_cpufreq *priv, u32 reg, unsigned long div)
 +{
 +	cv1800_write(priv, reg, GENMASK(CV1800_DIV_SHIFT + CV1800_DIV_WIDTH - 1,
-+					CV1800_DIV_SHIFT),
-+		     div << CV1800_DIV_SHIFT);
++					CV1800_DIV_SHIFT) | BIT(CV1800_DIV_REG_BIT),
++		     div << CV1800_DIV_SHIFT | BIT(CV1800_DIV_REG_BIT));
++}
++
++static void cv1800_set_src(struct cv1800_cpufreq *priv, u32 reg, u32 src)
++{
++	cv1800_write(priv, reg, GENMASK(CV1800_SRC_SHIFT + 1, CV1800_SRC_SHIFT),
++		     src << CV1800_SRC_SHIFT);
 +}
 +
 +static void cv1800_select(struct cv1800_cpufreq *priv, bool fpll)
@@ -329,6 +347,46 @@ The steps verified on the EVB by register writes: 100..1200 MHz stable,
 +	if (!priv->fpll_rate) {
 +		ret = -EINVAL;
 +		goto unmap;
++	}
++
++	/* Both slots as the TRM defines them: the core's own on mpll, the
++	 * park slot on fpll, the dividers taken from their registers. U-Boot
++	 * rewrites neither on a warm boot, and a kernel that scaled through
++	 * the clock framework leaves the core on another PLL and a source the
++	 * TRM does not define in the park slot (cpufreq-dt on the EVB's A53,
++	 * 2026-12-03: clk_src = 3 where only 0 = fpll exists). The idle slot
++	 * first; a core sitting on a slot that needs repair is stepped over
++	 * to the other one for that. A slot the core is put on holds mpll as
++	 * it is, or fpll at no more than the chip's limit.
++	 */
++	{
++		const struct cv1800_cpu_regs *r = priv->regs;
++		u32 idle = priv->on_fpll ? r->slot0 : r->slot1;
++		u32 live = priv->on_fpll ? r->slot1 : r->slot0;
++		u32 idle_src = priv->on_fpll ? CV1800_SRC_MPLL : CV1800_SRC_FPLL;
++		u32 live_src = priv->on_fpll ? CV1800_SRC_FPLL : CV1800_SRC_MPLL;
++		unsigned long park = clamp_val(DIV_ROUND_UP(priv->fpll_rate, CV1800_MAX_RATE),
++					       1, CV1800_DIV_MAX);
++		u32 v = readl(priv->clk_base + idle);
++
++		if (((v >> CV1800_SRC_SHIFT) & 3) != idle_src)
++			cv1800_set_src(priv, idle, idle_src);
++		if (idle == r->slot1) {
++			if (!(v & BIT(CV1800_DIV_REG_BIT)) ||
++			    ((v >> CV1800_DIV_SHIFT) & CV1800_DIV_MAX) < park)
++				cv1800_set_div(priv, idle, park);
++		} else if (!(v & BIT(CV1800_DIV_REG_BIT))) {
++			cv1800_set_div(priv, idle, 1);
++		}
++
++		v = readl(priv->clk_base + live);
++		if (((v >> CV1800_SRC_SHIFT) & 3) != live_src ||
++		    !(v & BIT(CV1800_DIV_REG_BIT))) {
++			cv1800_select(priv, !priv->on_fpll);
++			cv1800_set_src(priv, live, live_src);
++			cv1800_set_div(priv, live, live == r->slot1 ? park : 1);
++			cv1800_select(priv, priv->on_fpll);
++		}
 +	}
 +
 +	ret = dev_pm_opp_of_add_table(cpu_dev);
