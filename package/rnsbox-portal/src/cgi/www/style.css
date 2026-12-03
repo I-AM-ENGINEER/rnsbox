@@ -407,6 +407,11 @@ form:not(.inline):not(.logout-form) > button[type=submit] { display: block; marg
 .msg { font-size: 13px; color: var(--muted); }
 .btnrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .btnrow form { margin: 0; }
+/* A form among the buttons is a button with extra fields: its fields and its
+   submit sit on the row's line, not on lines of their own. */
+.btnrow form > button[type=submit] { display: inline-block; margin-left: 0; }
+.btnrow form.cpufreq-fixed { display: inline-flex; gap: 8px; align-items: center; }
+.btnrow form.cpufreq-fixed > select { width: auto; }
 .input-group { display: flex; width: 100%; max-width: 360px; margin-top: 5px; }
 .input-group > input {
   width: 100%;
