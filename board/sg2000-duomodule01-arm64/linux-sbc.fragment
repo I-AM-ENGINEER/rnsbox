@@ -221,8 +221,10 @@ CONFIG_SOPHGO_CV1800_CPUFREQ=y
 CONFIG_CPU_FREQ_GOV_POWERSAVE=y
 CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
 
-# Power management off, as on the rv64 boards (board/sophgo/linux-rv64.config):
-# with PM the mmc core and sdhci-of-dwcmshc run runtime PM on the SDIO host and
-# the AIC8800D80 never comes up (Duo Module 01 EVB, 2026-12-03). The arm64
-# defconfig turns PM on; CPU frequency scaling needs none of it.
-# CONFIG_PM is not set
+# Powersave (the lowest OPP) until S04cpufreq has set the limits, as on the
+# rv64 boards. The default of linux.config, schedutil, follows the load: at
+# the policy's start it takes the top OPP of the table - 1500 MHz, half over
+# the A53's 1000 - while init is still running. The first arm64 image with
+# the driver never came up (Duo Module 01 EVB, 2026-12-03).
+# CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL is not set
+CONFIG_CPU_FREQ_DEFAULT_GOV_POWERSAVE=y
