@@ -181,6 +181,26 @@ def log(msg):
         pass            # a closed or full stdout is no reason to fail a stage
 
 
+CONSOLE = None      # /dev/console once the boot-time install spoke, else -1
+
+
+def say(msg):
+    """A progress line of the boot-time install: the log, and the console,
+    where S03sysup would sit silent for the whole install."""
+    global CONSOLE
+    log(msg)
+    if CONSOLE is None:
+        try:
+            CONSOLE = os.open("/dev/console", os.O_WRONLY | os.O_NOCTTY)
+        except OSError:
+            CONSOLE = -1
+    if CONSOLE >= 0:
+        try:
+            os.write(CONSOLE, ("  " + msg + "\n").encode())
+        except OSError:
+            pass
+
+
 def free_bytes(path):
     try:
         st = os.statvfs(path)
@@ -716,7 +736,7 @@ def unpack_image(path, p1, p2, progress):
         rd.close()
 
     # -- boot partition files (a FAT), then done with that copy
-    write_json(progress, {"stage": "boot", "done": 0, "total": 1})
+    write_json(progress, {"stage": "boot", "done": 0, "total": 0})
     n_boot = fat_read(state(P1), os.path.join(tree, "boot"))
     try:
         os.unlink(state(P1))
@@ -725,8 +745,18 @@ def unpack_image(path, p1, p2, progress):
     if not os.listdir(os.path.join(tree, "boot")):
         raise Fail("cannot read the boot partition of the image")
 
+    # Every file of the image lands here, a second copy of the system: that
+    # is the room it takes (the directory blocks stay in memory), known now
+    # that the metadata is read.
     runs = fs.runs()
-    write_json(progress, {"stage": "files", "done": 0, "total": len(runs)})
+    staged = sum(c * fs.bs for _, c, ino, _ in runs
+                 if fs.inodes[ino]["kind"] != stat.S_IFDIR)
+    have = free_bytes(HOME)
+    if have < staged + FREE_MARGIN:
+        raise Fail("not enough room to stage the system files: %s free, "
+                   "about %s needed" % (mib(have), mib(staged + FREE_MARGIN)))
+    written = 0
+    write_json(progress, {"stage": "files", "done": 0, "total": staged})
     rd = Reader(path)
     try:
         for n, (phys, count, ino, logical) in enumerate(runs):
@@ -741,13 +771,15 @@ def unpack_image(path, p1, p2, progress):
                         blocks[off // fs.bs + i] = data[i * fs.bs:(i + 1) * fs.bs]
                 else:
                     write_run(ino_dir, ino, off, data)
+                    written += len(data)
                 left -= len(data)
                 off += len(data)
             if n % 200 == 0:
-                write_json(progress, {"stage": "files", "done": n, "total": len(runs)})
+                write_json(progress, {"stage": "files", "done": written, "total": staged})
+        write_json(progress, {"stage": "files", "done": staged, "total": staged})
     finally:
         rd.close()
-    write_json(progress, {"stage": "tree", "done": 0, "total": 1})
+    write_json(progress, {"stage": "tree", "done": 0, "total": 0})
     assemble(fs, os.path.join(tree, "rootfs"), ino_dir)
     return fs
 
@@ -1229,8 +1261,14 @@ def install_order(mems):
 
 def copy_members(mems, paths, is_boot):
     done = kept = 0
+    total = len(paths)
+    what = "boot files" if is_boot else "files"
     written = {}                       # staged inode -> the file written first
-    for path in paths:
+    t_last = time.monotonic()
+    for n, path in enumerate(paths, 1):
+        if n % 500 == 0 or time.monotonic() - t_last >= 10:
+            say("%d / %d %s checked, %d written" % (n - 1, total, what, done))
+            t_last = time.monotonic()
         kind, src = mems[path]
         target = p(path)
         st = os.lstat(src)
@@ -1257,6 +1295,8 @@ def copy_members(mems, paths, is_boot):
             atomic_write(target, src, st)
         written[key] = target
         done += 1
+    if total:
+        say("%d / %d %s checked, %d written" % (total, total, what, done))
     return done, kept
 
 

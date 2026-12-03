@@ -9,20 +9,40 @@
 # A power cut during the install leaves the schedule note in place, so the
 # next boot installs again from the start; every file is replaced whole, so
 # the box always boots far enough to get here.
+#
+# The installer reports its progress on the console (and in
+# /var/log/sysup-boot.log): minutes of silence look like a hang. It runs
+# before S04cpufreq, so it gets the top clock for its duration. And before
+# S06watchdog: the kernel feeds a watchdog armed at probe for
+# boot-timeout-sec only, so the install feeds it itself - longer than that
+# without a petter is a reset, and the next boot starts the install over.
 
 start() {
 	[ -x /usr/sbin/rnsbox-sysup ] || return 0
 	[ -e /var/lib/rnsbox-sysup/pending.json ] || return 0
-	printf "S03sysup: installing the scheduled system update: "
+	for p in /sys/devices/system/cpu/cpu*/cpufreq; do
+		[ -w "$p/scaling_governor" ] && echo performance > "$p/scaling_governor"
+	done
+	PET=
+	DEV=
+	for d in /dev/watchdog0 /dev/watchdog; do
+		[ -c "$d" ] && DEV=$d && break
+	done
+	if [ -n "$DEV" ] && [ -x /sbin/watchdog ]; then
+		/sbin/watchdog -F -t 5 -T 15 "$DEV" 2>/dev/null &
+		PET=$!
+	fi
+	echo "S03sysup: installing the scheduled system update:"
 	if /usr/sbin/rnsbox-sysup boot >>/var/log/sysup-boot.log 2>&1; then
-		echo "done, rebooting"
+		# The petter lives until the reboot: the sync before it is covered.
 		sync
 		# Graceful reboot; init runs rcK (unmount, ro remount) while this
 		# script keeps rcS from starting anything else.
 		reboot
 		sleep 120
 	else
-		echo "failed, see /var/log/sysup-boot.log (booting as is)"
+		[ -n "$PET" ] && kill "$PET" 2>/dev/null    # S06watchdog starts its own
+		echo "S03sysup: failed, see /var/log/sysup-boot.log (booting as is)"
 	fi
 }
 stop() { : ; }
