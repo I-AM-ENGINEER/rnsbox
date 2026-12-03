@@ -14,8 +14,12 @@
 #include <cctype>
 #include <cstdlib>
 #include <ctime>
+#include <cstring>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <sys/utsname.h>
+#endif
 
 using http::Request;
 using http::Response;
@@ -247,6 +251,28 @@ static std::string echobot_peers_table() {
 // Reticulum page (routes_reticulum.cpp fills __ECHOBOT_CARDS__). The page
 // shell lives in pages/echobot.html: exactly the card sections, no <h2>/nav
 // of its own.
+// rv64 images run on one C906 core. The stamp for the bot's first announce
+// is a proof-of-work that RNS computes in a Python loop (about 2^25 hashes):
+// there it keeps the CPU busy for a long time after a start, so the page
+// says it before the operator switches the bot on.
+static bool echobot_slow_board() {
+#ifndef _WIN32
+    struct utsname u;
+    if (::uname(&u) != 0) return false;
+    return std::strcmp(u.machine, "riscv64") == 0;
+#else
+    return false;   // the Windows front end runs on the PC
+#endif
+}
+
+static std::string echobot_slow_warning() {
+    if (!echobot_slow_board()) return "";
+    return "<div class=\"flash warn\">Slow on this board: this is an rv64 image on one C906 core, and RNS "
+           "computes the stamp for the first announce in Python. After a start the CPU stays at full load "
+           "for tens of minutes to a few hours and the box answers slowly; the stamp is kept once it is "
+           "done. Leave the bot off on this board unless you need it.</div>";
+}
+
 std::string echobot_cards(const std::string& base) {
     EchobotConf c = echobot_read_conf();
     if (c.name.empty() || echobot_legacy_name(c.name)) c.name = echobot_default_name();
@@ -316,6 +342,7 @@ std::string echobot_cards(const std::string& base) {
     h = R(std::move(h), "__ECHOBOT_HOSTNAME__", E(echobot_hostname()));
     h = R(std::move(h), "__ECHOBOT_PEERS__", echobot_peers_table());
     h = R(std::move(h), "__ECHOBOT_INTERVAL_OPTS__", opts);
+    h = R(std::move(h), "__ECHOBOT_SLOW_WARN__", echobot_slow_warning());
     return h;
 }
 
