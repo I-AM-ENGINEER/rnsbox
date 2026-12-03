@@ -382,7 +382,7 @@ button, .btn, .btn-primary, .btn-danger, .danger {
 }
 button:hover, .btn:hover { background: var(--code-bg); text-decoration: none; }
 /* The choice a row of buttons holds (the CPU frequency mode). */
-.btn[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+.btn[aria-pressed="true"] { border-color: var(--check); color: var(--check); }
 .btn-primary {
   background: var(--primary-2);
   color: #fff;
