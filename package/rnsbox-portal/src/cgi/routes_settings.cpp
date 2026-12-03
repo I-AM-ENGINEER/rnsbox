@@ -289,9 +289,13 @@ static std::string cpufreq_section_html(const CpuFreq& c) {
     s += "  <div class=\"btnrow\">\n";
     for (const auto& m : std::vector<std::pair<const char*, const char*>>{
              {"performance", "Performance"}, {"optimal", "Optimal"}, {"efficient", "Power saving"}}) {
+        // The mode the two limits amount to is marked; any other pair is none
+        long lo = 0, hi = 0;
+        cpufreq_preset(c, m.first, lo, hi);
+        bool on = lo == c.min && hi == c.max;
         s += std::string("    <form method=\"post\" action=\"") + base + "/settings/cpufreq\">" +
              "<input type=\"hidden\" name=\"preset\" value=\"" + m.first + "\">" +
-             "<button type=\"submit\" class=\"btn\">" + m.second + "</button></form>\n";
+             "<button type=\"submit\" class=\"btn\" aria-pressed=\"" + (on ? "true" : "false") + "\">" + m.second + "</button></form>\n";
     }
     s += "  </div>\n";
     s += "  <form method=\"post\" action=\"" + base + "/settings/cpufreq\">\n";
