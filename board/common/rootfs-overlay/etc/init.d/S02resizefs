@@ -86,7 +86,8 @@ if [ "$free_sec" -ge 65536 ]; then         # 32 MiB and more behind the partitio
 	fi
 fi
 
-# The filesystem, every boot: the size df reports against the partition's.
+# The filesystem, every boot: the block count of its superblock against
+# the partition's (df hides about 2 % of a grown filesystem, its metadata).
 if [ "$part" = "$root" ]; then
 	mp=/
 else
@@ -94,14 +95,16 @@ else
 fi
 part_kb=$(( part_sec / 2 ))
 fs_kb=
-[ -n "$mp" ] && fs_kb=$(df -k "$mp" 2>/dev/null | awk 'NR == 2 { print $2 }')
-if [ -n "$fs_kb" ] && [ $(( part_kb - fs_kb )) -lt 2048 ]; then exit 0; fi      # it fills its partition
-[ -n "$RESIZE" ] || { say "no resize2fs in this image: the filesystem stays at $(( fs_kb / 1024 )) MiB"; exit 0; }
 if [ -n "$mp" ]; then
+	set -- $(tune2fs -l "$PARTDEV" 2>/dev/null | awk '/^Block count:/ { b = $3 } /^Block size:/ { s = $3 } END { print b, s }')
+	[ -n "$1" ] && [ -n "$2" ] && fs_kb=$(( $1 * $2 / 1024 )) && group_kb=$(( 32768 * $2 / 1024 ))
+	# What is left of a filesystem that fills its partition is less than a block group.
+	[ -n "$fs_kb" ] && [ $(( part_kb - fs_kb )) -ge "$group_kb" ] || exit 0
+	[ -n "$RESIZE" ] || { say "no resize2fs in this image: the filesystem stays at $(( fs_kb / 1024 )) MiB"; exit 0; }
 	say "growing the filesystem on $part by $(( (part_kb - fs_kb) / 1024 )) MiB"
 	"$RESIZE" "$PARTDEV" >/dev/null 2>&1 && say "it is $(( part_kb / 1024 )) MiB now" || \
 		say "resize2fs could not grow it: tried again at the next boot"
 else
 	# Not mounted: resize2fs grows it offline, and says "nothing to do" when it is grown.
-	"$RESIZE" "$PARTDEV" >/dev/null 2>&1
+	[ -n "$RESIZE" ] && "$RESIZE" "$PARTDEV" >/dev/null 2>&1
 fi

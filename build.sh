@@ -315,7 +315,7 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
         }
         rnsbox_promise BR2_PACKAGE_E2FSPROGS e2fsprogs sbin/e2fsck
         rnsbox_promise BR2_PACKAGE_E2FSPROGS_RESIZE2FS e2fsprogs sbin/resize2fs
-        rnsbox_promise BR2_PACKAGE_DHCPCD dhcpcd usr/sbin/dhcpcd
+        rnsbox_promise BR2_PACKAGE_DHCPCD dhcpcd sbin/dhcpcd
         rnsbox_promise BR2_PACKAGE_XZ xz usr/bin/xz
         make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT" olddefconfig
     }

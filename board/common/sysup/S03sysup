@@ -13,7 +13,7 @@
 # every time would keep it from ever coming up.
 #
 # The installer reports its progress on the console (and in
-# /var/log/sysup-boot.log): minutes of silence look like a hang.
+# /var/lib/rnsbox-sysup/boot.log): minutes of silence look like a hang.
 #
 # It runs under the box's own clock mode (S04cpufreq, applied here early).
 # The boot default is the lowest OPP, on which the install takes minutes;
@@ -63,7 +63,7 @@ start() {
 		/sbin/watchdog -F -t 5 -T 15 "$DEV" 2>/dev/null &
 		PET=$!
 	fi
-	if /usr/sbin/rnsbox-sysup boot >>/var/log/sysup-boot.log 2>&1; then
+	if /usr/sbin/rnsbox-sysup boot >>/var/lib/rnsbox-sysup/boot.log 2>&1; then
 		rm -f "$TRIES"
 		sync
 		# Graceful reboot; init runs rcK (unmount, ro remount) while this
@@ -74,7 +74,7 @@ start() {
 	else
 		[ -n "$PET" ] && kill "$PET" 2>/dev/null    # S06watchdog starts its own
 		rm -f "$TRIES"
-		echo "S03sysup: failed, see /var/log/sysup-boot.log (booting as is)"
+		echo "S03sysup: failed, see /var/lib/rnsbox-sysup/boot.log (booting as is)"
 	fi
 }
 stop() { : ; }
