@@ -1,0 +1,35 @@
+From: rnsbox <rnsbox@localhost>
+Subject: [PATCH] arm64: dts: sophgo: module-01-evb: the state LED as a gpio-leds device
+
+The board's LED is driven by the kernel (LEDS_GPIO), so the portal's
+LED setting never writes the GPIO data register from user space: on these
+SoCs a heartbeat through /dev/mem rewrote the whole register and
+dropped WL_REG_ON of the AIC8800 with it. The pad mux still comes from
+S33led.
+
+The rv64 board file has had the node since its own patch; this file
+never did, and the arm64 image came up without the LED class device the
+pin map names (led.py: "no LED class device among
+duomodule01-evb:blue:status").
+---
+diff --git a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
+--- a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
++++ b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
+@@ -285,3 +285,17 @@
+ 		spi-max-frequency = <10000000>;
+ 	};
+ };
++
++/ {
++	/* The blue state LED; the Pins tab's LED setting (led.py) drives it,
++	 * the pad is muxed to GPIO from user space (S33led). */
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			label = "duomodule01-evb:blue:status";
++			gpios = <&porta 29 GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++};
