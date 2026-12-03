@@ -228,3 +228,11 @@ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
 # the driver never came up (Duo Module 01 EVB, 2026-12-03).
 # CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL is not set
 CONFIG_CPU_FREQ_DEFAULT_GOV_POWERSAVE=y
+
+# Not through cpufreq-dt: it found the OPP table first on the first arm64
+# image (2026-12-03) and scaled through the clock framework, which took
+# whatever parent divides to the rate - the A53 ran from mipimpll - and
+# wrote a source the TRM does not define into the fpll slot. The cv1800
+# driver parks the core on fpll for every MPLL retune; its steps were run
+# on the A53 by register writes the same day.
+# CONFIG_CPUFREQ_DT is not set
