@@ -769,11 +769,7 @@ void reticulum_page(const Request& req, Response& res) {
             "  <tbody id=\"bt-peers\"><tr><td colspan=\"6\" class=\"muted\">none</td></tr></tbody></table>\n";
     }
     h = R(std::move(h), "__BT_FORM_BLOCK__", bt_form);
-    h = R(std::move(h), "__BT_AIC_NOTE__", store::aic8800_radio_present()
-        ? "<p class=\"muted\" style=\"margin:8px 0 0\">AIC8800D80 radio: the Bluetooth firmware keeps a single "
-          "LE link, so BLE phone clients and the RNode BLE link cannot run at the same time — enabling this "
-          "transport turns the RNode BLE interface off (and vice versa). RNode over USB is not affected.</p>"
-        : "");
+    h = R(std::move(h), "__BT_AIC_NOTE__", "");
     h = R(std::move(h), "__BT_CARD_STYLE__",
           bt_installed() ? "" : " style=\"display:none\"");
     h = R(std::move(h), "__BT_STACK_STATUS__", bt_status_html(bt, bt_on));
@@ -1564,26 +1560,6 @@ void reticulum_bluetooth(const Request& req, Response& res) {
         render::redirect_flash(res, ret_redirect(), "error", "Bluetooth: " + err + ".");
         return;
     }
-    // The AIC8800D80 firmware keeps a single LE link: with the BLE transport
-    // up (phone clients) the RNode BLE interface can never connect, and the
-    // first link wins. Turning the losing side off here keeps the portal from
-    // promising a combination the radio cannot deliver.
-    std::string rnode_off;
-    if (c.enabled == "yes" && store::aic8800_radio_present()) {
-        store::RnodeConfig rc = store::read_rnode();
-        if (rc.transport == "ble") {
-            rc.transport = "off";
-            std::string rerr;
-            if (store::write_rnode(rc, rerr)) {
-                web::run_init("S81rnode", "reload");
-                rnode_off = " The RNode BLE interface was turned off: the AIC8800D80 radio keeps a "
-                            "single LE link, so BLE phone clients and the RNode link cannot run at the "
-                            "same time. RNode over USB is not affected.";
-            } else {
-                rnode_off = " (warning: could not turn the RNode BLE interface off — " + rerr + ")";
-            }
-        }
-    }
     // The interface exists only while rnsd parses its config, so a toggle
     // (or a renamed advertisement) needs the restart — said so up front.
     web::run_init("S82rnsd");
@@ -1592,8 +1568,7 @@ void reticulum_bluetooth(const Request& req, Response& res) {
             "BLE transport enabled" +
             (c.device_name.empty() ? std::string("") : " as “" + c.device_name + "”") +
             " and rnsd restarted to apply (active links reconnect on their own). "
-            "Without an adapter it runs as a logged no-op and picks a USB dongle up within 30 s of it appearing." +
-            rnode_off);
+            "Without an adapter it runs as a logged no-op and picks a USB dongle up within 30 s of it appearing.");
     else
         render::redirect_flash(res, ret_redirect(), "success",
             "BLE transport disabled and rnsd restarted to apply. The Bluetooth stack stays up "
@@ -1977,32 +1952,92 @@ static bool name_looks_like_mac(const std::string& s) {
     return true;
 }
 
+// ---- the RNode modem on the Bluetooth adapter -----------------------------
+// The modem is a device of the adapter like any other, so BlueZ lists it
+// among the connected devices with the name it advertises ("RNode 2D3B").
+// What a pass saw of it is kept here, so the cards can name the modem even
+// when rnode.conf names none (a blank peer address is "any RNode").
+constexpr const char* RNODE_BLE_LIVE = "/run/rnsbox-rnode-ble.json";
+constexpr int RNODE_BLE_ASK = 30;   // s between two asks of BlueZ for the modem
+
+struct RnodeBleLive {
+    std::string address, name;
+    long long seen = 0;         // when BlueZ last answered, 0 = never
+    bool connected = false;
+};
+
+// A modem advertises "RNode" or "RNode <suffix>"; a phone or a peer does not.
+static bool rnode_ble_name_ok(const std::string& n) {
+    return n.size() >= 5 && ::strncasecmp(n.c_str(), "RNode", 5) == 0 &&
+           (n.size() == 5 || n[5] == ' ' || n[5] == '-');
+}
+
+static RnodeBleLive rnode_ble_live_read() {
+    RnodeBleLive r;
+    std::string s = util::read_file(RNODE_BLE_LIVE, 4096);
+    json::Value root; std::string err;
+    if (s.empty() || !json::parse(s, root, err) || !root.is_object()) return r;
+    const json::Value* x;
+    if ((x = root.find("address")) && x->is_string()) r.address = x->str;
+    if ((x = root.find("name")) && x->is_string()) r.name = x->str;
+    if ((x = root.find("seen")) && x->is_number()) r.seen = (long long)x->as_number(0);
+    if ((x = root.find("connected")) && x->is_bool()) r.connected = x->b;
+    return r;
+}
+
+static void rnode_ble_live_write(const RnodeBleLive& r) {
+    std::string o = "{\"address\":\"" + http::json_escape(r.address) +
+                    "\",\"name\":\"" + http::json_escape(r.name) +
+                    "\",\"seen\":" + std::to_string(r.seen) +
+                    ",\"connected\":" + (r.connected ? "true" : "false") + "}";
+    util::write_file_atomic(RNODE_BLE_LIVE, o, 0600);   // best-effort
+}
+
+std::string rnode_display_name(bool ble, const std::string& ble_name,
+                               const std::string& iface_name) {
+    if (ble) {
+        RnodeBleLive live = rnode_ble_live_read();
+        if (!live.name.empty()) return live.name;
+        if (!ble_name.empty()) return ble_name;
+    }
+    return iface_name;
+}
+
+std::string rnode_ble_live_address(const std::string& saved) {
+    if (!saved.empty()) return saved;
+    return rnode_ble_live_read().address;
+}
+
 static void bt_peers_collect() {
     const long long now = (long long)::time(nullptr);
     std::vector<BtPeer> old = bt_peers_read_cache();
     std::vector<BtPeer> found;
     std::map<std::string, PeerStat> stats = bt_peer_stats();
+    store::RnodeConfig rc = store::read_rnode();
 
     // The RNode modem has its own interface (RNodeInterface), even when it
     // is attached over BLE. It is not a client of the BLE transport and must
-    // not show up in the BLE card's connected-device list.
+    // not show up in the BLE card's connected-device list. It is known by
+    // the address rnode.conf names, or by the name it advertises.
     std::string rnode_addr;
-    {
-        store::RnodeConfig rc = store::read_rnode();
-        if (rc.transport == "ble" && rc.ble_address.size() == 17)
-            rnode_addr = rc.ble_address;
-        else {
-            store::RnodeStatus st = store::read_rnode_status();
-            if (st.port.rfind("ble://", 0) == 0 && st.port.size() == 23)
-                rnode_addr = st.port.substr(6);
-        }
-        for (char& c : rnode_addr) c = (char)toupper((unsigned char)c);
+    if (rc.ble_address.size() == 17) {
+        rnode_addr = rc.ble_address;
+    } else {
+        store::RnodeStatus st = store::read_rnode_status();
+        if (st.port.rfind("ble://", 0) == 0 && st.port.size() == 23)
+            rnode_addr = st.port.substr(6);
     }
+    for (char& c : rnode_addr) c = (char)toupper((unsigned char)c);
     auto is_rnode = [&](const std::string& addr) {
         if (rnode_addr.empty() || addr.size() != rnode_addr.size()) return false;
         for (size_t i = 0; i < addr.size(); ++i)
             if (toupper((unsigned char)addr[i]) != rnode_addr[i]) return false;
         return true;
+    };
+    std::string modem_addr, modem_name;
+    auto modem_seen = [&](const std::string& addr, const std::string& nm) {
+        if (!addr.empty()) modem_addr = addr;
+        if (rnode_ble_name_ok(nm)) modem_name = nm;
     };
 
     bool scan_ok = true;
@@ -2017,7 +2052,10 @@ static void bt_peers_collect() {
                    n.rfind("RNS ", 0) != 0;
         };
         for (const auto& kv : stats) {
-            if (is_rnode(kv.first)) continue;
+            if (is_rnode(kv.first) || rnode_ble_name_ok(kv.second.name)) {
+                modem_seen(kv.first, kv.second.name);
+                continue;
+            }
             BtPeer p;
             p.address = kv.first;
             p.name = kv.second.name.empty() ? kv.first : kv.second.name;
@@ -2060,11 +2098,52 @@ static void bt_peers_collect() {
             if (p.address.size() == 17)
                 for (char& c : p.address) c = (char)toupper((unsigned char)c);
             p.name = sp == std::string::npos ? std::string() : util::trim(rest.substr(sp + 1));
-            if (is_rnode(p.address)) continue;
+            if (is_rnode(p.address) || rnode_ble_name_ok(p.name)) {
+                modem_seen(p.address, p.name);
+                continue;
+            }
             p.last_seen = now;
             p.connected = true;
             found.push_back(std::move(p));
         }
+    }
+
+    // The modem is not in the BLE transport's list (it is no RNS peer), so
+    // with the transport running the list above never shows it: ask BlueZ
+    // for its connected devices, at most every RNODE_BLE_ASK seconds.
+    RnodeBleLive live = rnode_ble_live_read();
+    bool asked = stats.empty() && scan_ok;   // BlueZ answered in this pass
+    if (!stats.empty() && rc.transport == "ble" && modem_addr.empty() &&
+        (live.seen <= 0 || now < live.seen || now - live.seen >= RNODE_BLE_ASK)) {
+        util::RunResult r = util::run(
+            {"/usr/bin/bluetoothctl", "--timeout", "5", "devices", "Connected"}, "", 8);
+        if (r.exit_code == 0) {
+            asked = true;
+            size_t pos = 0;
+            const std::string& s = r.out;
+            while (pos <= s.size()) {
+                size_t e = s.find('\n', pos);
+                if (e == std::string::npos) e = s.size();
+                std::string ln = util::trim(s.substr(pos, e - pos));
+                pos = e + 1;
+                if (!ln.empty() && ln.back() == '\r') ln.pop_back();
+                if (ln.compare(0, 7, "Device ") != 0) continue;
+                std::string rest = ln.substr(7);
+                size_t sp = rest.find(' ');
+                std::string addr = sp == std::string::npos ? rest : rest.substr(0, sp);
+                std::string nm = sp == std::string::npos ? std::string() : util::trim(rest.substr(sp + 1));
+                if (is_rnode(addr) || rnode_ble_name_ok(nm)) modem_seen(addr, nm);
+            }
+        }
+    }
+    // A sighting is always kept; an answer with no modem in it retires the
+    // link, a pass that could not ask leaves the last sighting in place.
+    if (!modem_addr.empty()) live.address = modem_addr;
+    if (!modem_name.empty()) live.name = modem_name;
+    if (!modem_addr.empty() || asked) {
+        live.seen = now;
+        live.connected = !modem_addr.empty();
+        rnode_ble_live_write(live);
     }
 
     // BlueZ can be temporarily unusable (D-Bus assertion while a peer does
@@ -2106,7 +2185,7 @@ static void bt_peers_collect() {
     // to BT_PEERS_GRACE seconds, so a transient disconnect does not make the
     // row blink. A failed scan keeps the previous state as-is.
     for (auto& p : old) {
-        if (is_rnode(p.address)) continue;
+        if (is_rnode(p.address) || rnode_ble_name_ok(p.name)) continue;
         std::string k = bt_peer_key(p);
         if (idx.count(k)) continue;
         if (!scan_ok) {
@@ -2975,15 +3054,17 @@ static std::string rnode_fill(std::string h) {
 
     // Saved peer + BlueZ bond state: the card tells you which modem it will
     // attach to before rnsd ever opens it, and whether the link keys exist.
-    // Address and modem name are separate fields: the old row concatenated
-    // them into one cell ("C5:... RNode BD54") and was hard to read.
-    std::string peer, peer_name = "<span class=\"muted\">&mdash;</span>";
-    if (ble) {
-        peer = rc.ble_address.empty()
+        // Address and modem name are separate fields: the old row concatenated
+        // them into one cell ("C5:... RNode BD54") and was hard to read. The
+        // name is the one the modem advertises, as far as it is known.
+        std::string peer, peer_name = "<span class=\"muted\">&mdash;</span>";
+        std::string modem = rnode_display_name(ble, rc.ble_name, rc.name);
+        if (ble) {
+            peer = rc.ble_address.empty()
             ? "<span class=\"muted\">any advertising RNode</span>"
             : "<span class=\"mono\">" + E(rc.ble_address) + "</span>";
-        if (!rc.ble_name.empty()) peer_name = E(rc.ble_name);
-    } else if (usb) {
+            if (!modem.empty()) peer_name = E(modem);
+        } else if (usb) {
         peer = "<span class=\"mono\">" + E(rc.device) + "</span>";
     } else {
         peer = "<span class=\"muted\">none</span>";
@@ -3014,17 +3095,27 @@ static std::string rnode_fill(std::string h) {
         forget = " <button type=\"button\" class=\"btn\" onclick=\"rnodeForget()\""
                  " title=\"Remove the BlueZ device and its link keys so the RNode can be paired again\">Forget node</button>";
     h = R(std::move(h), "__RNODE_FORGET_BTN__", forget);
+    h = R(std::move(h), "__BLE_RNODE_WARN__", ble_rnode_warning());
 
     std::string stack;
     if (!store::rnode_ble_stack_present())
         stack = "<p class=\"muted\" style=\"margin:6px 0 0\">This image has no BLE stack (bluez/dbus + bleak) — "
                 "saving the BLE transport keeps the interface disabled until the stack is installed.</p>";
-    if (store::aic8800_radio_present())
-        stack += "<p class=\"muted\" style=\"margin:6px 0 0\">AIC8800D80 radio: the Bluetooth firmware keeps a "
-                 "single LE link, so BLE phone clients and the RNode link cannot run at the same time — "
-                 "saving BLE here turns the BLE transport off (and vice versa). RNode over USB is not affected.</p>";
     h = R(std::move(h), "__RNODE_BLE_STACK_NOTE__", stack);
     return h;
+}
+
+// The outcome as the redirect's flash, or as JSON for the page's own request
+// (json=1: it stays on the page after a pairing and shows the text in place).
+static void rnode_saved(const Request& req, Response& res, const char* cls, const std::string& msg) {
+    if (req.f("json") != "1") {
+        render::redirect_flash(res, ret_redirect(), cls, msg);
+        return;
+    }
+    res.content_type = "application/json";
+    res.headers.push_back("Cache-Control: no-store");
+    res.body = std::string("{\"ok\":") + (std::strcmp(cls, "error") ? "true" : "false") +
+               ",\"message\":\"" + http::json_escape(msg) + "\"}";
 }
 
 void reticulum_rnode(const Request& req, Response& res) {
@@ -3043,24 +3134,8 @@ void reticulum_rnode(const Request& req, Response& res) {
     c.flow_control    = req.f("flow_control") == "on" ? "yes" : "no";
     std::string err;
     if (!store::write_rnode(c, err)) {
-        render::redirect_flash(res, ret_redirect(), "error", "RNode: " + err + ".");
+        rnode_saved(req, res, "error", "RNode: " + err + ".");
         return;
-    }
-    // The other half of the AIC8800D80 single-LE-link exclusion: taking the
-    // RNode over BLE means the BLE transport (phone clients) must come down,
-    // otherwise whichever link came first would starve the other forever.
-    std::string ble_off;
-    if (c.transport == "ble" && store::aic8800_radio_present()) {
-        store::BleConfig bl = store::read_ble();
-        if (truthy(bl.enabled)) {
-            bl.enabled = "no";
-            if (store::write_ble(bl, err))
-                ble_off = " The BLE transport was turned off: the AIC8800D80 radio keeps a single "
-                          "LE link, so BLE phone clients and the RNode link cannot run at the same "
-                          "time. RNode over USB is not affected.";
-            else
-                ble_off = " (warning: could not turn the BLE transport off — " + err + ")";
-        }
     }
     // Regenerate the [[RNode ...]] section, then bounce rnsd so it opens the
     // (new) port. Both synchronous; S81rnode is fast, the restart is bounded
@@ -3069,17 +3144,17 @@ void reticulum_rnode(const Request& req, Response& res) {
         " (warning: the config rewrite failed — see /var/log/messages)";
     web::run_init("S82rnsd");
     if (c.transport == "off")
-        render::redirect_flash(res, ret_redirect(), "success", "RNode interface disabled." + apply);
+        rnode_saved(req, res, "success", "RNode interface disabled." + apply);
     else if (c.transport == "usb")
-        render::redirect_flash(res, ret_redirect(), "success",
+        rnode_saved(req, res, "success",
             ((c.device.rfind("/dev/ttyS", 0) == 0 || c.device.rfind("/dev/ttyAMA", 0) == 0)
                  ? std::string("RNode over UART saved") : std::string("RNode over USB saved")) +
             apply + ". The modem may be plugged in at any time — rnsd attaches it "
             "within seconds (it retries the port every 5 s).");
     else
-        render::redirect_flash(res, ret_redirect(), "success",
+        rnode_saved(req, res, "success",
             "RNode over BLE saved" + apply + ". rnsd connects and bonds the peer automatically "
-            "(JustWorks, fully automatic — no manual pairing needed)." + ble_off);
+            "(JustWorks, fully automatic — no manual pairing needed).");
 }
 
 // Progressive BLE scan: the helper streams bluetoothctl's [NEW] lines into
@@ -3157,6 +3232,7 @@ static std::string rnode_live_stats_json(void) {
 void reticulum_rnode_status(const Request& req, Response& res) {
     if (!web::require_auth(req, res, true)) return;
     store::RnodeStatus st = store::read_rnode_status();
+    store::RnodeConfig rc = store::read_rnode();
     // rnsd reconnects on its own after a pairing; report that instead of the
     // stale "scanning" left behind by S81rnode at apply time.
     if ((st.transport == "usb" || st.transport == "ble") && rnode_live_up(nullptr)) {
@@ -3167,6 +3243,8 @@ void reticulum_rnode_status(const Request& req, Response& res) {
         "\",\"port\":\"" + http::json_escape(st.port) +
         "\",\"state\":\"" + http::json_escape(st.state) +
         "\",\"message\":\"" + http::json_escape(st.message) +
+        "\",\"name\":\"" +
+        http::json_escape(rnode_display_name(rc.transport == "ble", rc.ble_name, rc.name)) +
         "\",\"status_present\":" + (st.present ? "true" : "false") +
         ",\"ble_stack\":" + (store::rnode_ble_stack_present() ? "true" : "false") +
         ",\"devices\":[";
@@ -3636,6 +3714,17 @@ void reticulum_halow_ota_online(const Request& req, Response& res) {
         return;
     }
     res.body = (body.empty() || body[0] != '{') ? "{\"ok\":true}" : body;
+}
+
+// Both LE roles on one radio: phone clients over the BLE transport and an
+// RNode over BLE. Allowed and left on together, but a warning the operator
+// keeps seeing while it is so.
+std::string ble_rnode_warning() {
+    if (!truthy(store::read_ble().enabled)) return "";
+    if (store::read_rnode().transport != "ble") return "";
+    return "<div class=\"flash warn\">The BLE transport and the RNode over BLE are both on: the two links share "
+           "one Bluetooth radio and may not work stably together. If the RNode or the phone clients keep "
+           "dropping, use the RNode over USB or switch one of the two off.</div>";
 }
 
 }  // namespace routes

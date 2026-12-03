@@ -1,6 +1,6 @@
 <style>
 /* One colour per role; the power rails keep the theme's red (5 V) and amber (3.3 V). */
-.pn-wrap{--pn-halow:16 185 129;--pn-rnode:167 139 250;--pn-lora:236 72 153;--pn-i2c:56 189 248;--pn-serial:148 163 184}
+.pn-wrap{--pn-halow:16 185 129;--pn-rnode:167 139 250;--pn-lora:236 72 153;--pn-i2c:56 189 248;--pn-serial:251 146 60}
 .pn-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
 .pn-bar select{padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);max-width:100%}
 /* The picks: one line, a select per device. Hovering one lights up its pins; its name shows how to wire it. */
@@ -966,14 +966,16 @@ with another one is refused before anything changes.</p>
               '<select id="pn-sel-' + role + '" class="' + bad + '"' + (state.here ? '' : ' disabled') +
               ' aria-label="' + esc(def.title) + '">' + roleOptions(def) + '</select></span>';
     }
-    // The user LED, on a board whose map has one: what it shows, applied on its own.
+    // The user LED, on a board whose map has one: what it shows. A picked
+    // mode is only previewed by the lamp until Apply sends it with the rest.
     if (board.led && state.led) {
+      var ledNow = ledPick || state.led.mode;
       var title = board.led.title || 'User LED', opts = '';
       for (i = 0; i < LED_MODES.length; i++)
         opts += '<option value="' + LED_MODES[i] + '">' + LED_MODES[i].charAt(0).toUpperCase() + LED_MODES[i].slice(1) + '</option>';
       var busy = !!state.led.busy;      // a route in use has the LED's pin
       html += '<span class="pn-item" data-led="1" title="' + esc(title + ' - what the LED on the board shows') + '">' +
-              '<span class="pn-lamp ' + (busy ? '' : lampClass(state.led.mode)) + '"></span>' +
+              '<span class="pn-lamp ' + (busy ? '' : lampClass(ledNow)) + '"></span>' +
               '<span class="pn-link">' + esc(board.led.label || 'LED') + '</span>' +
               '<select id="pn-led"' + (state.here && !busy ? '' : ' disabled') + ' aria-label="' + esc(title) + '">' + opts + '</select></span>';
     }
@@ -1000,8 +1002,8 @@ with another one is refused before anything changes.</p>
     $('pn-apply').onclick = apply;
     var led = $('pn-led');
     if (led) {
-      led.value = state.led.mode;
-      led.onchange = setLed;
+      led.value = ledPick || state.led.mode;
+      led.onchange = function () { ledPick = this.value; render(); };
     }
   }
   var LED_MODES = ['off', 'on', 'heartbeat', 'traffic', 'status'];
@@ -1009,29 +1011,8 @@ with another one is refused before anything changes.</p>
   function lampClass(mode) {
     return mode === 'on' ? 'on' : mode === 'heartbeat' ? 'beat' : mode === 'traffic' || mode === 'status' ? 'blink' : '';
   }
-  // The LED's mode is applied on its own, right away: no Apply button.
-  function setLed() {
-    var el = $('pn-led'), mode = el.value;
-    el.disabled = true;
-    fetch(BASE + '/pins/led', {method: 'POST', cache: 'no-store',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'mode=' + encodeURIComponent(mode)})
-      .then(function (r) {
-        return r.json().then(function (j) {
-          if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
-          return j;
-        });
-      })
-      .then(function (st) {
-        var msg = st.message || '';
-        state = st;
-        render();
-        show(msg, 'ok');
-      })
-      .catch(function (e) {
-        el.disabled = !state.here;
-        show('Not applied: ' + e.message, 'bad');
-      });
-  }
+  var ledPick = null;   // the picked LED mode, not applied yet
+
   // What the board says about the picks, right under them.
   function renderPickNotes(pl) {
     var html = '', i, j;
@@ -1078,8 +1059,9 @@ with another one is refused before anything changes.</p>
   }
 
   function renderActions(pl) {
-    $('pn-apply').disabled = !state.here || !pl.changed || pl.problems.length > 0;
-    var n = 0;
+    var ledDiff = !!(board.led && state.led && state.here && !state.led.busy && ledPick && ledPick !== state.led.mode);
+    $('pn-apply').disabled = !state.here || (!pl.changed && !ledDiff) || pl.problems.length > 0;
+    var n = ledDiff ? 1 : 0;
     for (var i = 0; i < ROLES.length; i++) if (pl.assign[ROLES[i]] !== state.saved[ROLES[i]]) n++;
     $('pn-dirty').textContent = !state.here ? 'reference view - nothing can be changed for another board'
       : n ? n + ' change' + (n > 1 ? 's' : '') + ' not applied yet' : 'everything is applied';
@@ -1127,6 +1109,7 @@ with another one is refused before anything changes.</p>
     if (!keepMsg) show('Loading\u2026', '');
     return get(BASE + '/pins/data' + (id ? '?board=' + encodeURIComponent(id) : '')).then(function (st) {
       state = st;
+      ledPick = null;
       sel = {};
       for (var i = 0; i < ROLES.length; i++) sel[ROLES[i]] = st.saved[ROLES[i]] || 'none';
       return get(BASE + '/pins/board/' + encodeURIComponent(st.board)).then(function (bd) {
@@ -1149,6 +1132,7 @@ with another one is refused before anything changes.</p>
     var body = [];
     for (var i = 0; i < ROLES.length; i++)
       body.push(encodeURIComponent(ROLES[i]) + '=' + encodeURIComponent(pl.assign[ROLES[i]]));
+    if (board.led && state.led && ledPick && !state.led.busy) body.push('led=' + encodeURIComponent(ledPick));
     var btn = $('pn-apply');
     btn.disabled = true;
     show('Applying\u2026', '');
@@ -1164,6 +1148,7 @@ with another one is refused before anything changes.</p>
         // The answer is the new state; only the board file stays as it was.
         var msg = st.message || 'Applied.';
         state = st;
+        ledPick = null;
         for (var k = 0; k < ROLES.length; k++) sel[ROLES[k]] = st.saved[ROLES[k]] || 'none';
         render();
         show(msg, /warning|not|could|failed/i.test(msg) ? '' : 'ok');

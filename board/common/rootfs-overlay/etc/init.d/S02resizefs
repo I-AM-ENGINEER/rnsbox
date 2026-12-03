@@ -1,0 +1,110 @@
+#!/bin/sh
+# S02resizefs — the root filesystem fills the card, on every board, on every
+# boot until it does. One copy for all boards (board/common/rootfs-overlay).
+#
+# Two steps, each only while it is needed:
+#   partition   unallocated space behind it: it is recreated from its own
+#               first sector to the end of the disk (a DOS table only; a
+#               GPT is left as it is);
+#   filesystem  smaller than its partition: grown online with resize2fs.
+# The second step runs on every boot. The old script tried once: a kernel
+# that still listed the old partition size after the table was written, or
+# an image without resize2fs, left the filesystem at the image's size for
+# good - on the next boot the script saw no free space and was silent
+# (Duo Module 01 EVB, rv64 2026-12-01 and arm64 2026-12-03: e2fsprogs had
+# been built before the resize2fs option came).
+#
+# A/B layout (p2 rootfs_A + p3 rootfs_B + p4 data): the rootfs slots stay
+# fixed (the updater overwrites the idle one), so with a p4 on the disk
+# that one is grown; without, the root partition.
+#
+# Quiet when all is done; one line on the console whenever it acts or
+# cannot. Nothing to do when the root is not a partition of a disk.
+
+say() { echo "S02resizefs: $*"; }
+RESIZE=
+for r in /sbin/resize2fs /usr/sbin/resize2fs; do [ -x "$r" ] && RESIZE=$r && break; done
+
+# /proc/mounts names the root device /dev/root; mountinfo has its
+# major:minor, and sysfs the name behind it.
+mm=$(awk '$5 == "/" { print $3; exit }' /proc/self/mountinfo 2>/dev/null)
+[ -n "$mm" ] && [ -e "/sys/dev/block/$mm" ] || exit 0
+rsys=$(readlink -f "/sys/dev/block/$mm")
+root=$(basename "$rsys")
+disk=$(basename "$(dirname "$rsys")")
+[ -d "/sys/block/$disk" ] || exit 0            # a whole disk as root: no partition to grow
+DS=/sys/block/$disk
+DISKDEV=/dev/$disk
+disk_sec=$(cat "$DS/size" 2>/dev/null)
+[ -n "$disk_sec" ] && [ -b "$DISKDEV" ] || exit 0
+
+# The partition to grow: p4 when the disk has one (A/B), else the root's.
+part=$root
+for s in p4 4; do
+	if [ "$root" != "$disk$s" ] && [ -e "$DS/$disk$s/size" ]; then part=$disk$s; break; fi
+done
+PS=$DS/$part
+PARTDEV=/dev/$part
+part_sec=$(cat "$PS/size" 2>/dev/null)
+part_start=$(cat "$PS/start" 2>/dev/null)
+[ -n "$part_sec" ] && [ -n "$part_start" ] && [ -b "$PARTDEV" ] || exit 0
+pn=${part##*[!0-9]}
+
+free_sec=$(( disk_sec - part_start - part_sec ))
+if [ "$free_sec" -ge 65536 ]; then         # 32 MiB and more behind the partition
+	# A DOS table has its signature at 510 and no protective entry (0xee
+	# at 450, the mark of a GPT); anything else is not rewritten here.
+	t=$(dd if="$DISKDEV" bs=1 skip=450 count=1 2>/dev/null | od -An -tu1 | tr -d ' \n')
+	sig=$(dd if="$DISKDEV" bs=1 skip=510 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')
+	if [ -z "$sig" ]; then
+		say "cannot read the partition table of $disk: not grown"
+	elif [ "$sig" != "55aa" ] || [ "$t" = "238" ]; then
+		say "the partition table of $disk is not a DOS one: not grown here"
+	else
+		say "growing partition $pn by $(( free_sec / 2048 )) MiB"
+		# Delete and recreate the partition, same first sector, to the end
+		# of the disk. busybox fdisk takes util-linux fdisk's scripted input.
+		{
+			echo d
+			echo "$pn"
+			echo n
+			echo p
+			echo "$pn"
+			echo "$part_start"
+			echo
+			echo t
+			echo "$pn"
+			echo 83
+			echo w
+		} | fdisk "$DISKDEV" >/dev/null 2>&1 || say "fdisk could not rewrite the table of $disk"
+		# The kernel lists the partition again at its new size; a kernel
+		# that keeps the old one catches up at the next boot.
+		partx -u "$DISKDEV" 2>/dev/null || partprobe "$DISKDEV" 2>/dev/null || \
+			echo 1 > "$DS/device/rescan" 2>/dev/null
+		sleep 1
+		part_sec=$(cat "$PS/size" 2>/dev/null)
+	fi
+fi
+
+# The filesystem, every boot: the block count of its superblock against
+# the partition's (df hides about 2 % of a grown filesystem, its metadata).
+if [ "$part" = "$root" ]; then
+	mp=/
+else
+	mp=$(awk -v d="$(cat "$PS/dev" 2>/dev/null)" '$3 == d { print $5; exit }' /proc/self/mountinfo 2>/dev/null)
+fi
+part_kb=$(( part_sec / 2 ))
+fs_kb=
+if [ -n "$mp" ]; then
+	set -- $(tune2fs -l "$PARTDEV" 2>/dev/null | awk '/^Block count:/ { b = $3 } /^Block size:/ { s = $3 } END { print b, s }')
+	[ -n "$1" ] && [ -n "$2" ] && fs_kb=$(( $1 * $2 / 1024 )) && group_kb=$(( 32768 * $2 / 1024 ))
+	# What is left of a filesystem that fills its partition is less than a block group.
+	[ -n "$fs_kb" ] && [ $(( part_kb - fs_kb )) -ge "$group_kb" ] || exit 0
+	[ -n "$RESIZE" ] || { say "no resize2fs in this image: the filesystem stays at $(( fs_kb / 1024 )) MiB"; exit 0; }
+	say "growing the filesystem on $part by $(( (part_kb - fs_kb) / 1024 )) MiB"
+	"$RESIZE" "$PARTDEV" >/dev/null 2>&1 && say "it is $(( part_kb / 1024 )) MiB now" || \
+		say "resize2fs could not grow it: tried again at the next boot"
+else
+	# Not mounted: resize2fs grows it offline, and says "nothing to do" when it is grown.
+	[ -n "$RESIZE" ] && "$RESIZE" "$PARTDEV" >/dev/null 2>&1
+fi

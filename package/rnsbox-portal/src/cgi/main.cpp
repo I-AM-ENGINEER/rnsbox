@@ -84,6 +84,7 @@ static const char* const POST_ONLY[] = {
     "/settings/ntp/restart",
     "/settings/ssh",
     "/settings/usb",
+    "/settings/cpufreq",
     "/updates/config",
     "/updates/check",
     "/updates/apply",

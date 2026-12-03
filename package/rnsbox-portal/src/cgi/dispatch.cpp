@@ -77,8 +77,6 @@ static const char* const POST_ONLY[] = {
     "/settings/time/browser",
     "/settings/ntp",
     "/settings/ntp/restart",
-    "/settings/rnstime",
-    "/settings/rnstime/sync",
     "/settings/sysup/begin",
     "/settings/sysup/chunk",
     "/settings/sysup/prepare",
@@ -86,7 +84,7 @@ static const char* const POST_ONLY[] = {
     "/settings/sysup/clear",
     "/settings/ssh",
     "/settings/usb",
-    "/settings/uart",
+    "/settings/cpufreq",
     "/updates/config",
     "/updates/check",
     "/updates/apply",
@@ -526,8 +524,6 @@ void handle(const http::Request& req, http::Response& res) {
     else if (p == "/settings/time/browser")      routes::time_browser(req, res);
     else if (p == "/settings/ntp")               routes::ntp_set(req, res);
     else if (p == "/settings/ntp/restart")       routes::ntp_restart(req, res);
-    else if (p == "/settings/rnstime")           routes::rnstime_set(req, res);
-    else if (p == "/settings/rnstime/sync")      routes::rnstime_sync(req, res);
     else if (p == "/settings/sysup/status")       routes::sysup_status(req, res);
     else if (p == "/settings/sysup/begin")        routes::sysup_begin(req, res);
     else if (p == "/settings/sysup/chunk")        routes::sysup_chunk(req, res);
@@ -536,7 +532,7 @@ void handle(const http::Request& req, http::Response& res) {
     else if (p == "/settings/sysup/clear")        routes::sysup_clear(req, res);
     else if (p == "/settings/ssh")               routes::ssh_set(req, res);
     else if (p == "/settings/usb")               routes::usb_mode_set(req, res);
-    else if (p == "/settings/uart")              routes::settings_uart(req, res);
+    else if (p == "/settings/cpufreq")           routes::cpufreq_set(req, res);
     else if (p == "/pins")                       routes::pins_page(req, res);
     else if (p == "/pins/data")                  routes::pins_data(req, res);
     else if (p == "/pins/apply")                 routes::pins_apply(req, res);

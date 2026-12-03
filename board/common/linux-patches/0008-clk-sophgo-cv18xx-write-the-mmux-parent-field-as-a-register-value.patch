@@ -1,0 +1,59 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] clk: sophgo: cv18xx: write the mmux parent field as a register value
+
+mmux_set_parent() wrote the parent index (1..5) into the two-bit clk_src
+field. sel2parent[] maps the register value to the parent, starting at 1:
+tpll is 0, a0pll 1, mipimpll 2, mpll 3, and fpll is 0 in the second slot.
+Reparenting clk_c906_0 to mpll therefore selected tpll, and to fpll an
+empty source. Nothing reparented the CPU clocks so far, so it never showed.
+
+The small C906 clock (clk_c906_1) and, on the riscv images, the A53 clock
+lose CLK_IS_CRITICAL: Linux runs on neither and the unused-clock gating
+now switches them off (verified on the SG2000 Duo Module 01 EVB).
+
+
+--- a/drivers/clk/sophgo/clk-cv18xx-ip.c
++++ b/drivers/clk/sophgo/clk-cv18xx-ip.c
+@@ -777,7 +777,8 @@
+ 
+ 	mux = &mmux->mux[clk_sel];
+ 	reg = readl(mmux->common.base + mux->reg);
+-	reg = cv1800_clk_regfield_set(reg, index, mux);
++	/* sel2parent[] is indexed by the register value and starts at 1 */
++	reg = cv1800_clk_regfield_set(reg, index - 1, mux);
+ 
+ 	writel(reg, mmux->common.base + mux->reg);
+ 
+--- a/drivers/clk/sophgo/clk-cv1800.c
++++ b/drivers/clk/sophgo/clk-cv1800.c
+@@ -954,7 +954,7 @@
+ 		   REG_CLK_SEL_0, 24,
+ 		   clk_c906_parent2sel,
+ 		   clk_c906_sel2parent[0], clk_c906_sel2parent[1],
+-		   CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE);
++		   CLK_GET_RATE_NOCACHE);
+ 
+ /* A53 */
+ static CV1800_BYPASS_DIV(clk_cpu_axi0, clk_axi4_parents,
+@@ -971,6 +971,12 @@
+ 		   REG_CLK_EN_0, 3,
+ 		   CLK_IS_CRITICAL);
+ 
++/* Linux runs on the A53 of the arm64 images and on the C906 otherwise;
++ * the clock of the other one is left to the unused-clock gating.
++ */
++#define CLK_IS_CRITICAL_MAIN_CORE \
++	(IS_ENABLED(CONFIG_ARM64) ? CLK_IS_CRITICAL : 0)
++
+ static const struct clk_parent_data clk_a53_parents[] = {
+ 	{ .index = 0 },
+ 	{ .hw = &clk_tpll.common.hw },
+@@ -1019,7 +1025,7 @@
+ 		   REG_CLK_SEL_0, 0,
+ 		   clk_a53_parent2sel,
+ 		   clk_a53_sel2parent[0], clk_a53_sel2parent[1],
+-		   CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE);
++		   CLK_IS_CRITICAL_MAIN_CORE | CLK_GET_RATE_NOCACHE);
+ 
+ static struct clk_hw_onecell_data cv1800_hw_clks = {
+ 	.num	= CV1800_CLK_MAX,

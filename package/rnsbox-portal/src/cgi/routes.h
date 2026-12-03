@@ -22,6 +22,7 @@ void op_add(const http::Request&, http::Response&);                // POST PRG
 void op_delete(const http::Request&, http::Response&);             // POST PRG
 
 // reticulum tab
+std::string ble_rnode_warning();          // the BLE + RNode-over-BLE notice, or empty
 void reticulum_page(const http::Request&, http::Response&);        // GET  render
 void reticulum_status(const http::Request&, http::Response&);      // GET  JSON (?raw=1 = rnstatus)
 void reticulum_rnstatus(const http::Request&, http::Response&);   // GET  JSON (parsed, cached rnstatus -a)
@@ -67,6 +68,12 @@ bool rnstatus_interface_traffic(const char* needle, std::string& tx, std::string
 bool ble_traffic_stats(std::string& tx, std::string& rx);
 // Rebuild the BLE peers/traffic cache now (rnsbox-mon and the CGI).
 bool bt_peers_refresh();
+// What the cards call the RNode modem over BLE: the name BlueZ saw on the
+// adapter, else the advert name saved for it, else the interface name.
+std::string rnode_display_name(bool ble, const std::string& ble_name,
+                               const std::string& iface_name);
+// The modem's Bluetooth address: the saved one, else the one last seen.
+std::string rnode_ble_live_address(const std::string& saved);
 // Rebuild the parsed rnstatus cache now (boot warm-up); false if rnstatus
 // produced no parseable output.
 bool rnstatus_prewarm();
@@ -156,11 +163,9 @@ void hostname_set(const http::Request&, http::Response&);          // POST PRG
 void time_browser(const http::Request&, http::Response&);          // POST PRG
 void ntp_set(const http::Request&, http::Response&);               // POST PRG
 void ntp_restart(const http::Request&, http::Response&);           // POST PRG
-void rnstime_set(const http::Request&, http::Response&);           // POST PRG (rns-time config)
-void rnstime_sync(const http::Request&, http::Response&);          // POST PRG (one-off client run)
 void ssh_set(const http::Request&, http::Response&);               // POST PRG
 void usb_mode_set(const http::Request&, http::Response&);          // POST PRG (USB role device|host)
-void settings_uart(const http::Request&, http::Response&);         // POST PRG (UART functions)
+void cpufreq_set(const http::Request&, http::Response&);            // POST PRG (CPU min/max, or a preset)
 // Settings: System update — the SD image uploaded to the box (routes_sysup.cpp)
 bool sysup_available();                                            // the installer is on this image
 void sysup_status(const http::Request&, http::Response&);          // GET  JSON

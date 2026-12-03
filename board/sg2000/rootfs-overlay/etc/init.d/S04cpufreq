@@ -1,11 +1,89 @@
 #!/bin/sh
-# CPU governor: schedutil — frequency follows the load (600 MHz idle).
-start() {
-	for p in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-		[ -w "$p" ] && echo schedutil > "$p" 2>/dev/null
+# CPU frequency: the mode and the limits from /etc/rnsbox/cpufreq.conf
+# (mode=; min= and max= in kHz, the range of the three scaling modes and
+# the one frequency of fixed; defaults mode=optimal, 200 MHz .. 1000 MHz).
+# Needs the cpufreq policy of the cv1800 driver; no policy, nothing to do.
+#
+# The scaling modes run the conservative governor, which walks the OPP table
+# one step per sample instead of jumping to the top, at the pace of the mode
+# (measured on the A53 of the Duo Module 01 EVB, 200..1000 MHz; the OPPs are
+# 200, 250, 500, 750, 850 and 1000 there, and a step is 10 % of the maximum):
+#   optimal       200 to 1000 MHz in about 250 ms under load, back in about
+#                 0.6 s, at once after a real pause; the default
+#   efficient     climbs only while the load stays high (about 0.4 s of it
+#                 to the top), drops at the first light sample
+#   performance   one short burst climbs it (about 160 ms), it stays high
+#                 and steps down one OPP per 0.4 s
+# fixed holds one frequency on the performance governor: no sampling at all.
+# A micro peak raises no scaling mode: a sample has to be more than
+# up_threshold busy before the first step.
+CONF=/etc/rnsbox/cpufreq.conf
+GOV=/sys/devices/system/cpu/cpufreq/conservative
+
+nearest() {  # the OPP nearest to $1 kHz; $1 itself without a table
+	n=$1 best="" d=
+	[ -n "$avail" ] || { echo "$n"; return; }
+	for f in $avail; do
+		df=$((f - n)); [ $df -lt 0 ] && df=$((-df))
+		if [ -z "$best" ] || [ $df -lt $d ]; then best=$f d=$df; fi
+	done
+	echo "$best"
+}
+
+apply() {
+	mode=optimal min=200000 max=1000000
+	[ -r "$CONF" ] && . "$CONF"
+	case "$mode" in
+		efficient|performance) ;;
+		fixed) min=$max ;;
+		*) mode=optimal; [ "$min" = "$max" ] && mode=fixed ;;
+	esac
+	#          up% down% step% rate_us hold
+	case "$mode" in
+		efficient)   up=85 down=50 step=10 rate=100000 hold=1 ;;
+		performance) up=40 down=20 step=10 rate=40000  hold=10 ;;
+		*)           up=60 down=30 step=10 rate=60000  hold=2 ;;
+	esac
+	first=1
+	for p in /sys/devices/system/cpu/cpu*/cpufreq; do
+		[ -w "$p/scaling_max_freq" ] || continue
+		hw_max=$(cat "$p/cpuinfo_max_freq")
+		hw_min=$(cat "$p/cpuinfo_min_freq")
+		case "$max" in ''|*[!0-9]*) max=$hw_max ;; esac
+		case "$min" in ''|*[!0-9]*) min=$hw_min ;; esac
+		[ "$max" -le "$hw_max" ] || max=$hw_max
+		[ "$max" -ge "$hw_min" ] || max=$hw_min
+		[ "$min" -ge "$hw_min" ] || min=$hw_min
+		[ "$min" -le "$hw_max" ] || min=$hw_max
+		# The kernel rounds a limit to an OPP, min up and max down; the
+		# nearest OPP is the one that was meant.
+		avail=$(cat "$p/scaling_available_frequencies")
+		max=$(nearest "$max")
+		min=$(nearest "$min")
+		[ "$min" -le "$max" ] || min=$max
+		echo "$max" > "$p/scaling_max_freq"
+		echo "$min" > "$p/scaling_min_freq"
+		if [ "$mode" = fixed ]; then
+			echo performance > "$p/scaling_governor" 2>/dev/null
+			continue
+		fi
+		echo conservative > "$p/scaling_governor" 2>/dev/null || continue
+		# The pace is one set per governor, kernel wide, taken at the next
+		# sample. down goes to 1 first, then up, then down: each write must
+		# keep down below up.
+		if [ "$first" = 1 ]; then
+			first=
+			echo 1 > "$GOV/down_threshold"
+			echo "$up" > "$GOV/up_threshold"
+			echo "$down" > "$GOV/down_threshold"
+			echo "$step" > "$GOV/freq_step"
+			echo "$rate" > "$GOV/sampling_rate"
+			echo "$hold" > "$GOV/sampling_down_factor"
+		fi
 	done
 }
+
 case "$1" in
-	start|reload) start ;;
-	*) echo "Usage: $0 start" ;;
+	start|reload) apply ;;
+	*) echo "Usage: $0 start|reload" ;;
 esac
