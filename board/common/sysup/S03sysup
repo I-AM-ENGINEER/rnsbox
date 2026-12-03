@@ -8,21 +8,51 @@
 #
 # A power cut during the install leaves the schedule note in place, so the
 # next boot installs again from the start; every file is replaced whole, so
-# the box always boots far enough to get here.
+# the box always boots far enough to get here. Three boots without a
+# finished install end the schedule instead: an install that resets the box
+# every time would keep it from ever coming up.
 #
 # The installer reports its progress on the console (and in
-# /var/log/sysup-boot.log): minutes of silence look like a hang. It runs
-# before S04cpufreq, so it gets the top clock for its duration. And before
-# S06watchdog: the kernel feeds a watchdog armed at probe for
+# /var/log/sysup-boot.log): minutes of silence look like a hang.
+#
+# It runs under the box's own clock mode (S04cpufreq, applied here early).
+# The boot default is the lowest OPP, on which the install takes minutes;
+# and the plain "performance" governor is no better: it takes the top OPP
+# of the table, above the limit the mode sets (1200 MHz against the 1000 of
+# the default - the A53 of the arm64 EVB stopped there, 2026-12-03).
+#
+# And before S06watchdog: the kernel feeds a watchdog armed at probe for
 # boot-timeout-sec only, so the install feeds it itself - longer than that
 # without a petter is a reset, and the next boot starts the install over.
 
+HOME_DIR=/var/lib/rnsbox-sysup
+PENDING=$HOME_DIR/pending.json
+TRIES=$HOME_DIR/tries          # boots that started this install
+TRIES_MAX=3
+
+# The schedule ends; the staged image stays, the card says why.
+give_up() {
+	ver=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p' "$PENDING" | head -n 1)
+	[ -n "$ver" ] || ver="?"
+	rm -f "$PENDING"
+	printf '{"version": "%s", "ok": false, "time": %s, "attempts": %d, "error": "not finished in %d boots: each ended before the install was done (a reset or a power cut). Install it again."}\n' \
+		"$ver" "$(date +%s)" "$TRIES_MAX" "$TRIES_MAX" > "$HOME_DIR/result.json"
+	sync
+	rm -f "$TRIES"
+	echo "S03sysup: the install did not finish in $TRIES_MAX boots; booting as is (Settings -> System update says so)"
+}
+
 start() {
 	[ -x /usr/sbin/rnsbox-sysup ] || return 0
-	[ -e /var/lib/rnsbox-sysup/pending.json ] || return 0
-	for p in /sys/devices/system/cpu/cpu*/cpufreq; do
-		[ -w "$p/scaling_governor" ] && echo performance > "$p/scaling_governor"
-	done
+	[ -e "$PENDING" ] || { rm -f "$TRIES"; return 0; }
+	n=$(cat "$TRIES" 2>/dev/null)
+	case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	n=$((n + 1))
+	[ "$n" -le "$TRIES_MAX" ] || { give_up; return 0; }
+	echo "$n" > "$TRIES"
+	sync
+	echo "S03sysup: installing the scheduled system update (boot $n of $TRIES_MAX):"
+	[ -x /etc/init.d/S04cpufreq ] && /etc/init.d/S04cpufreq start
 	PET=
 	DEV=
 	for d in /dev/watchdog0 /dev/watchdog; do
@@ -32,16 +62,17 @@ start() {
 		/sbin/watchdog -F -t 5 -T 15 "$DEV" 2>/dev/null &
 		PET=$!
 	fi
-	echo "S03sysup: installing the scheduled system update:"
 	if /usr/sbin/rnsbox-sysup boot >>/var/log/sysup-boot.log 2>&1; then
-		# The petter lives until the reboot: the sync before it is covered.
+		rm -f "$TRIES"
 		sync
 		# Graceful reboot; init runs rcK (unmount, ro remount) while this
-		# script keeps rcS from starting anything else.
+		# script keeps rcS from starting anything else. The petter lives
+		# until then: the sync before it is covered.
 		reboot
 		sleep 120
 	else
 		[ -n "$PET" ] && kill "$PET" 2>/dev/null    # S06watchdog starts its own
+		rm -f "$TRIES"
 		echo "S03sysup: failed, see /var/log/sysup-boot.log (booting as is)"
 	fi
 }
