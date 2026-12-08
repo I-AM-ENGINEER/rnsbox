@@ -42,6 +42,28 @@ mainline Linux. The router software is shared; only the board files differ.
 | [![Discovery map](docs/screenshots/discovery-map.png)](docs/screenshots/discovery-map.png) | [![LicheeRV Nano](docs/screenshots/pins-nano.png)](docs/screenshots/pins-nano.png) |
 | *nodes heard over the mesh, offline map* | *the LicheeRV Nano, drawn for the Pins tab* |
 
+## What's new in 1.0.0
+
+- **Reticulum 1.6.2.** `rnsd` and the rest of the stack run on the current rns
+  release. Its path and announce tables live in SQLite — the backend 1.6 made
+  the default, about half the memory of the old files on a transport node —
+  and storage written by an older image is migrated on the first start.
+  `build.sh` re-pins every image to the latest PyPI release at build time; the
+  two patches this tree carries (a configured TCP bitrate, `rnsh` keeping a
+  command alive when its stdin ends) apply to 1.6.2 unchanged.
+- **One device tree per board, not one per core.** The C906 and the A53
+  description of a board now come from one file, reached from both kernel
+  trees, so a node added for one core exists for the other. The 22 per-core
+  device-tree patch files became 3. Two things fell out of it: the Ethernet
+  port of the Duo Module 01 EVB works on the A53 side (MDIO multiplexer,
+  internal PHY, 100 Mbps link), and the Duo S gets its status LED on arm64.
+- **CPU frequency scaling on every SG200x image, both cores.** 100 to
+  1000 MHz, powersave at boot, the conservative governor built in. The
+  1500 MHz point of the vendor table — the one that leaves the A53 silent
+  after `Starting kernel` — is not reachable.
+- **12 boards, one release.** Every image in a release is built from the same
+  commit, and the notes carry the SHA-256 of each one.
+
 ## Supported boards
 
 | `./build.sh` key | Board | CPU | Kernel |
@@ -175,6 +197,12 @@ pad that is already taken.
 - **zram swap** on boards with under 256 MB of RAM; the vendor camera, display,
   audio and NPU middleware is stripped, so the RAM goes to the router.
 - **A stable hostname** per board (`rnsbox-xxxxxx`), used for the hotspot SSID.
+- **One device tree description per board**, shared by both cores — three
+  kernel patches cover every SG200x board instead of one file per board per
+  architecture.
+- **Frequency scaling without the cliff:** the CV1800 clock driver runs the
+  SG200x cores from 100 to 1000 MHz, and the vendor table's top points that
+  hang the core are not exposed.
 - **A build stamp** (`/etc/rnsbox/build.info`): version, board, date and commit,
   shown on the Dashboard.
 
@@ -195,7 +223,8 @@ build.sh              one-command builder: ./build.sh <board> | all
 configs/              base.config + boards/<board>.config (the source of
                       truth); rnsbox_<board>_defconfig is generated from them
 board/common/         shared rootfs overlay, kernel patches, the installer
-board/<vendor>/<bd>/  per-board DTS patches, boot config, overlay, post-image
+board/<vendor>/<bd>/  the board's DTS patch (one file, both cores), boot
+                      config, overlay, post-image
 package/              rnsbox-portal and the Reticulum stack, one copy for all
 scripts/              gen-defconfigs.sh, check-overlap.sh, VM helpers
 docs/screenshots/     the pictures in this file
