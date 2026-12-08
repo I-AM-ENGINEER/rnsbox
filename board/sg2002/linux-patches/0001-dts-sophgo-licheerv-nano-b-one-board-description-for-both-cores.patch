@@ -1,20 +1,19 @@
 From: rnsbox <rnsbox@localhost>
-Subject: [PATCH] arm64: dts: sophgo: add the LicheeRV Nano B board with its header buses
+Subject: [PATCH] dts: sophgo: the LicheeRV Nano B is described once, for both of its cores
 
-The ARM64 tree has no SG2002 board DTS upstream (only the SG2000 Duo S
-and Duo Module 01 EVB). This is the RISC-V board file ported over: it
-only pulls the shared RISC-V SoC dtsi (the same cross-tree include the
-SG2000 arm64 boards use) and carries the RNSBox deltas - USB gadget mode
-for the portal, gmac0, the WiFi SDIO with its pwrseq, the user LED and
-key, and the buses the header can carry (UART1..3, I2C0/1/3, SPI2).
+The board was written down twice: the RISC-V file with four patches on
+top of the upstream one, and a copy of it for the arm64 build (19 of 19
+nodes shared, 34 lines apart). One file holds the board now - the pins,
+the radio with its pwrseq, the LED and the key, the buses the header can
+carry - and the two arch files add what is their core's: the SoC
+include; on the C906 the SD host settings the incoherent core needs, on
+the A53 the SG2002 deltas over the arm64 SG2000 description.
 
-The header buses are enabled without pinctrl states, as in the RISC-V
-board file: the portal's Pins tab routes the pads at run time
-(S30pinmux, rnsbox-portal pins-apply), so UART1 is no longer pinned to
-the IIC0 pads here. The aliases fix the /dev names the pin map refers
-to, and SPI2 gets a spidev device.
 ---
 diff --git a/arch/arm64/boot/dts/sophgo/Makefile b/arch/arm64/boot/dts/sophgo/Makefile
+old mode 100755
+new mode 100644
+index 68aace7..c14c965
 --- a/arch/arm64/boot/dts/sophgo/Makefile
 +++ b/arch/arm64/boot/dts/sophgo/Makefile
 @@ -1,3 +1,4 @@
@@ -24,9 +23,10 @@ diff --git a/arch/arm64/boot/dts/sophgo/Makefile b/arch/arm64/boot/dts/sophgo/Ma
 +dtb-$(CONFIG_ARCH_SOPHGO) += sg2002-licheerv-nano-b.dtb
 diff --git a/arch/arm64/boot/dts/sophgo/sg2002-licheerv-nano-b.dts b/arch/arm64/boot/dts/sophgo/sg2002-licheerv-nano-b.dts
 new file mode 100644
+index 0000000..81dfb90
 --- /dev/null
 +++ b/arch/arm64/boot/dts/sophgo/sg2002-licheerv-nano-b.dts
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,36 @@
 +// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 +/*
 + * Copyright (C) 2024 Thomas Bonnefille <thomas.bonnefille@bootlin.com>
@@ -35,19 +35,57 @@ new file mode 100644
 + * SG2002 arm64 SoC description upstream, and the RISC-V sg2002.dtsi carries
 + * the C906 PLIC/CLINT model, which is wrong for this core.  SG2000 and
 + * SG2002 are the same die, so this board reuses the arm64 sg2000.dtsi
-+ * (A53 cluster, GIC, PSCI, arch timer) and applies the SG2002 deltas:
-+ * 256 MiB of DRAM and the sg2002 pinctrl/clk/sdhci compatibles.  The board
-+ * nodes are the RISC-V board file with the RNSBox deltas: USB gadget mode
-+ * for the portal, UART1 for the HaLow SLIP line, gmac0, WiFi SDIO with the
-+ * board pwrseq, the user LED and key.
++ * (A53 cluster, GIC, PSCI, arch timer) and applies the SG2002 deltas below.
++ * The board itself is described once, for both cores, in
++ * sg2002-licheerv-nano-b-common.dtsi.
 + */
 +
 +/dts-v1/;
 +
++#include <dt-bindings/pinctrl/pinctrl-sg2002.h>
++#include "sg2000.dtsi"
++#include <riscv/sophgo/sg2002-licheerv-nano-b-common.dtsi>
++
++/* ---- SG2002 deltas over the shared SG2000 arm64 SoC description ---- */
++
++&{/memory@80000000} {
++	reg = <0x80000000 0x10000000>;	/* 256 MiB */
++};
++
++&pinctrl {
++	compatible = "sophgo,sg2002-pinctrl";
++};
++
++&clk {
++	compatible = "sophgo,sg2002-clk", "sophgo,sg2000-clk";
++};
++
++&sdhci0 {
++	compatible = "sophgo,sg2002-dwcmshc";
++};
+diff --git a/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b-common.dtsi b/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b-common.dtsi
+new file mode 100644
+index 0000000..005675d
+--- /dev/null
++++ b/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b-common.dtsi
+@@ -0,0 +1,244 @@
++/*
++ * The LicheeRV Nano B, described once for both cores the SG2002 ships
++ * with. The RISC-V board file includes it after sg2002.dtsi and adds
++ * what is the C906's; the arm64 one includes it after sg2000.dtsi and
++ * adds the SG2002 deltas. Everything about the board itself - the
++ * pins, the radio, the LED and the key, the buses the header can carry
++ * - lives here.
++ *
++ * Copyright (C) 2024 Thomas Bonnefille <thomas.bonnefille@bootlin.com>
++ * RNSBox deltas: USB gadget mode for the portal, gmac0, WiFi SDIO with
++ * the board pwrseq, UART1 for the HaLow SLIP line, UART2-3 / I2C0,1,3 /
++ * SPI2 of the 26-pin header.
++ */
++
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/input/linux-event-codes.h>
 +#include <dt-bindings/pinctrl/pinctrl-sg2002.h>
-+#include "sg2000.dtsi"
 +
 +/ {
 +	model = "LicheeRV Nano B";
@@ -179,7 +217,6 @@ new file mode 100644
 +};
 +
 +&sdhci0 {
-+	compatible = "sophgo,sg2002-dwcmshc";
 +	pinctrl-0 = <&sdhci0_cfg>;
 +	pinctrl-names = "default";
 +	status = "okay";
@@ -223,20 +260,6 @@ new file mode 100644
 +&usb {
 +	dr_mode = "peripheral";
 +	status = "okay";
-+};
-+
-+/* ---- SG2002 deltas over the shared SG2000 arm64 SoC description ---- */
-+
-+&{/memory@80000000} {
-+	reg = <0x80000000 0x10000000>;	/* 256 MiB */
-+};
-+
-+&pinctrl {
-+	compatible = "sophgo,sg2002-pinctrl";
-+};
-+
-+&clk {
-+	compatible = "sophgo,sg2002-clk", "sophgo,sg2000-clk";
 +};
 +
 +/*
@@ -290,3 +313,124 @@ new file mode 100644
 +		spi-max-frequency = <10000000>;
 +	};
 +};
+diff --git a/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b.dts b/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b.dts
+old mode 100755
+new mode 100644
+index b185377..47ea24b
+--- a/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b.dts
++++ b/arch/riscv/boot/dts/sophgo/sg2002-licheerv-nano-b.dts
+@@ -1,100 +1,25 @@
+ // SPDX-License-Identifier: (GPL-2.0 OR MIT)
+ /*
+  * Copyright (C) 2024 Thomas Bonnefille <thomas.bonnefille@bootlin.com>
++ *
++ * RNSBox: the board is described once, for both cores the SG2002 ships
++ * with, in sg2002-licheerv-nano-b-common.dtsi. This file adds the RISC-V
++ * SoC description and what the C906 needs of the SD host.
+  */
+ 
+ /dts-v1/;
+ 
+ #include "sg2002.dtsi"
+-
+-/ {
+-	model = "LicheeRV Nano B";
+-	compatible = "sipeed,licheerv-nano-b", "sipeed,licheerv-nano", "sophgo,sg2002";
+-
+-	aliases {
+-		gpio0 = &gpio0;
+-		gpio1 = &gpio1;
+-		gpio2 = &gpio2;
+-		gpio3 = &gpio3;
+-		serial0 = &uart0;
+-		serial1 = &uart1;
+-		serial2 = &uart2;
+-		serial3 = &uart3;
+-		serial4 = &uart4;
+-	};
+-
+-	chosen {
+-		stdout-path = "serial0:115200n8";
+-	};
+-};
+-
+-&osc {
+-	clock-frequency = <25000000>;
+-};
+-
+-&pinctrl {
+-	uart0_cfg: uart0-cfg {
+-		uart0-pins {
+-			pinmux = <PINMUX(PIN_UART0_TX, 0)>,
+-				 <PINMUX(PIN_UART0_RX, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <10800>;
+-			power-source = <3300>;
+-		};
+-	};
+-
+-	sdhci0_cfg: sdhci0-cfg {
+-		sdhci0-clk-pins {
+-			pinmux = <PINMUX(PIN_SD0_CLK, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <16100>;
+-			power-source = <3300>;
+-		};
+-
+-		sdhci0-cmd-pins {
+-			pinmux = <PINMUX(PIN_SD0_CMD, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <10800>;
+-			power-source = <3300>;
+-		};
+-
+-		sdhci0-data-pins {
+-			pinmux = <PINMUX(PIN_SD0_D0, 0)>,
+-				 <PINMUX(PIN_SD0_D1, 0)>,
+-				 <PINMUX(PIN_SD0_D2, 0)>,
+-				 <PINMUX(PIN_SD0_D3, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <10800>;
+-			power-source = <3300>;
+-		};
+-
+-		sdhci0-cd-pins {
+-			pinmux = <PINMUX(PIN_SD0_CD, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <10800>;
+-			power-source = <3300>;
+-		};
+-	};
+-};
++#include "sg2002-licheerv-nano-b-common.dtsi"
+ 
+ &sdhci0 {
+-	pinctrl-0 = <&sdhci0_cfg>;
+-	pinctrl-names = "default";
+-	status = "okay";
+-	bus-width = <4>;
+-	no-1-8-v;
+-	no-mmc;
+-	no-sdio;
+-	disable-wp;
+-};
+-
+-&uart0 {
+-	pinctrl-0 = <&uart0_cfg>;
+-	pinctrl-names = "default";
+-	status = "okay";
+-};
+-
+-&usb {
+-	dr_mode = "host";
+-	status = "okay";
++	/*
++	 * Bring-up settings carried over from the Duo Module 01 EVB, the
++	 * one board of this family verified with this kernel and vendor
++	 * u-boot: no SD DMA on the incoherent C906, and 25 MHz because the
++	 * 50 MHz high-speed re-init broke the card there. Relax once the
++	 * Nano has booted from a live system.
++	 */
++	max-frequency = <25000000>;
++	sdhci-caps-mask = <0x0 0x00580000>;
+ };

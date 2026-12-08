@@ -1,0 +1,558 @@
+From: RNSBox <rnsbox@localhost>
+Subject: [PATCH] dts: sophgo: one board description for the Milk-V Duo Module 01 EVB, both cores
+
+The C906 (riscv) and the A53 (arm64) board files of the Duo Module 01 EVB
+were two descriptions of one board, written apart: six patches on the
+riscv side and four on the arm64 side, each a copy of what the other
+already had (SD, WiFi, eMMC, the header buses, the LED).  Whatever one
+side got, the other had to be given by hand, and was not: the arm64 board
+had no LED node until 2026-12-03.
+
+Now sg2000-milkv-duo-module-01-evb-common.dtsi carries the board: model,
+aliases, console, the WL_REG_ON regulator, the LED, the SD / SDIO / eMMC
+hosts with their pins, the Ethernet port with its MDIO mux, the SARADC
+and the DMA controller, the USB gadget, UART1-4 and the header buses.
+It lives in the riscv directory and the arm64 board file reaches it as
+<riscv/sophgo/...>, the way the arm64 sg2000.dtsi reaches cv180x.dtsi.
+The two board files include it and keep what their boot chain and their
+core need:
+
+  riscv  the OpenSBI reserved-memory, the mmc aliases, SD at 25 MHz in
+         PIO (sdhci-caps-mask), uart0 at the 96 MHz its U-Boot leaves
+         behind, the eMMC pads at 1.8 V with the reset pad;
+  arm64  the module's compatible string, uart0 with a pinctrl state and
+         the stock clocks, SD without SDIO/MMC, the radio powered through
+         vmmc-supply, the eMMC pads at 3.3 V.
+
+The A53 side also gets what only the riscv file had enabled: gmac0,
+the MDIO mux, the SARADC and the DMA controller - properties of the
+board, not of a core.  With them the port works on the A53 too: on the
+arm64 EVB (2026-12-04) eth0 appears, the internal PHY is found behind
+the mux (mdio_mux-0.0:01) and the link comes up at 100 Mbps.  The
+kernel has no driver for the SARADC or the DMA controller, so those
+two nodes change nothing yet.
+
+The riscv DTB describes the same hardware as before, property for
+property; the arm64 one differs by those four status properties (the
+old and the new sources of each core were compiled against the same
+dtsi files and the blobs compared).  The riscv board file no longer
+re-declares the watchdog the SoC dtsi carries (the same node with the
+same properties).
+
+diff --git a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
+index a281fee..df564d2 100644
+--- a/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
++++ b/arch/arm64/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb.dts
+@@ -3,54 +3,46 @@
+ /dts-v1/;
+ 
+ #include "sg2000-milkv-duo-module-01.dtsi"
++#include <riscv/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi>
++
++/*
++ * Milk-V Duo Module 01 Evaluation Board, A53 (arm64) side: the module dtsi
++ * (as upstream), the board description shared with the C906 side, plus what
++ * the ARM64 boot chain and the core need on top of it.
++ */
+ 
+ / {
+-	model = "Milk-V Duo Module 01 Evaluation Board";
+ 	compatible = "milkv,duo-module-01-evb", "milkv,duo-module-01", "sophgo,sg2000";
++};
+ 
+-	chosen {
+-		stdout-path = "serial0:115200n8";
+-	};
++&wl_reg_on {
++	startup-delay-us = <100000>;
+ };
+ 
+ &pinctrl {
+-	sdhci0_cfg: sdhci0-cfg {
+-		sdhci0-cd-pins {
+-			pinmux = <PINMUX(PIN_SD0_CD, 0)>;
++	/* The module's eMMC is 3.3 V, so the pin group is the minimal
++	 * CLK/CMD/DAT0-3 set with power-source 3300 (the reset pin and
++	 * the 1800 rail kept the controller from binding). */
++	emmc_cfg: emmc-cfg {
++		emmc-clk-pins {
++			pinmux = <PINMUX(PIN_EMMC_CLK, 0)>;
+ 			bias-pull-up;
+ 			drive-strength-microamp = <10800>;
+ 			power-source = <3300>;
+ 		};
+ 
+-		sdhci0-clk-pins {
+-			pinmux = <PINMUX(PIN_SD0_CLK, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <16100>;
+-			power-source = <3300>;
+-		};
+-
+-		sdhci0-cmd-pins {
+-			pinmux = <PINMUX(PIN_SD0_CMD, 0)>;
++		emmc-cmd-pins {
++			pinmux = <PINMUX(PIN_EMMC_CMD, 0)>;
+ 			bias-pull-up;
+ 			drive-strength-microamp = <10800>;
+ 			power-source = <3300>;
+ 		};
+ 
+-		sdhci0-data-pins {
+-			pinmux = <PINMUX(PIN_SD0_D0, 0)>,
+-				 <PINMUX(PIN_SD0_D1, 0)>,
+-				 <PINMUX(PIN_SD0_D2, 0)>,
+-				 <PINMUX(PIN_SD0_D3, 0)>;
+-			bias-pull-up;
+-			drive-strength-microamp = <10800>;
+-			power-source = <3300>;
+-		};
+-	};
+-
+-	uart0_cfg: uart0-cfg {
+-		uart0-pins {
+-			pinmux = <PINMUX(PIN_UART0_TX, 0)>,
+-				 <PINMUX(PIN_UART0_RX, 0)>;
++		emmc-data-pins {
++			pinmux = <PINMUX(PIN_EMMC_DAT0, 0)>,
++				 <PINMUX(PIN_EMMC_DAT1, 0)>,
++				 <PINMUX(PIN_EMMC_DAT2, 0)>,
++				 <PINMUX(PIN_EMMC_DAT3, 0)>;
+ 			bias-pull-up;
+ 			drive-strength-microamp = <10800>;
+ 			power-source = <3300>;
+@@ -58,6 +50,8 @@
+ 	};
+ };
+ 
++/* The stock clocks and a pinctrl state for the console (the C906 side
++ * instead pins the rate its bootloader leaves behind). */
+ &uart0 {
+ 	pinctrl-0 = <&uart0_cfg>;
+ 	pinctrl-names = "default";
+@@ -65,12 +59,12 @@
+ };
+ 
+ &sdhci0 {
+-	bus-width = <4>;
+-	no-1-8-v;
+ 	no-mmc;
+ 	no-sdio;
+-	disable-wp;
+-	pinctrl-0 = <&sdhci0_cfg>;
+-	pinctrl-names = "default";
+-	status = "okay";
++};
++
++&sdhci1 {
++	/* Power the chip from Linux (the ARM64 fip does not necessarily
++	 * raise WL_REG_ON the way the RISC-V one does). */
++	vmmc-supply = <&wl_reg_on>;
+ };
+diff --git a/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts b/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts
+new file mode 100644
+index 0000000..9156652
+--- /dev/null
++++ b/arch/riscv/boot/dts/sophgo/sg2000-duomodule01-evb.dts
+@@ -0,0 +1,99 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++
++/dts-v1/;
++
++#include "sg2000.dtsi"
++#include "sg2000-milkv-duo-module-01-evb-common.dtsi"
++
++/*
++ * Milk-V Duo Module 01 Evaluation Board, C906 (riscv) side: the board
++ * description shared with the A53 side, plus what the vendor RISC-V fip
++ * (U-Boot + OpenSBI) and the core need on top of it.
++ */
++
++/ {
++	compatible = "milkv,duo-module-01-evb", "sophgo,sg2000";
++
++	aliases {
++		mmc0 = &sdhci0;
++		mmc1 = &emmc;
++		mmc2 = &sdhci1;
++	};
++
++	reserved-memory {
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		/*
++		 * The vendor OpenSBI in fip.bin lives here and does not
++		 * reserve itself through the FDT (the vendor kernel parses
++		 * the riscv.fwsz bootarg instead, which the kernel ignores):
++		 * hide the firmware region from the allocator explicitly.
++		 */
++		opensbi: region@80000000 {
++			reg = <0x80000000 0x80000>;
++			no-map;
++		};
++	};
++};
++
++&pinctrl {
++	emmc_cfg: emmc-cfg {
++		emmc-rstn-pins {
++			pinmux = <PINMUX(PIN_EMMC_RSTN, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <1800>;
++		};
++
++		emmc-clk-pins {
++			pinmux = <PINMUX(PIN_EMMC_CLK, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <1800>;
++		};
++
++		emmc-cmd-pins {
++			pinmux = <PINMUX(PIN_EMMC_CMD, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <1800>;
++		};
++
++		emmc-data-pins {
++			pinmux = <PINMUX(PIN_EMMC_DAT0, 0)>,
++				 <PINMUX(PIN_EMMC_DAT1, 0)>,
++				 <PINMUX(PIN_EMMC_DAT2, 0)>,
++				 <PINMUX(PIN_EMMC_DAT3, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <1800>;
++		};
++	};
++};
++
++&sdhci0 {
++	min-frequency = <400000>; // 400Khz
++	max-frequency = <25000000>; // 25 MHz: the 50 MHz HS re-init breaks SD on this EVB
++	/* RNSBox bring-up: the DMA engines (ADMA2/SDMA) fault on the first
++	 * descriptor on this incoherent C906 - mask the DMA capability bits
++	 * so sdhci runs PIO until this is root-caused from a live system.
++	 * SDMA|ADMA2|ADMA1 = 0x00400000|0x00080000|0x00100000 */
++	sdhci-caps-mask = <0x0 0x00580000>;
++};
++
++&uart0 {
++	/* Force a fixed uartclk: the bootloader leaves cam0_200 at the
++	 * vendor 96 MHz and the 8250 driver must not second-guess it.
++	 * disppll 768 MHz, clk_cam0_200 = disppll/8 = 96 MHz: 2 Mbaud is then
++	 * an exact divisor (96 MHz / 16 / 3) for the HaLow/SLIP ports, and
++	 * 115200 lands on divisor 52 (0.16% error). Without this the 8250
++	 * driver and the bootloader disagree about uartclk and the console
++	 * is garbled. */
++	/delete-property/ resets;
++	clock-frequency = <96000000>;
++	/* No pinctrl/reset here: U-Boot already muxes UART0, and a failing
++	 * pinctrl state would keep the 8250 driver from ever probing. */
++	status = "okay";
++};
+diff --git a/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi
+new file mode 100644
+index 0000000..6d20ad7
+--- /dev/null
++++ b/arch/riscv/boot/dts/sophgo/sg2000-milkv-duo-module-01-evb-common.dtsi
+@@ -0,0 +1,296 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++
++#include <dt-bindings/clock/sophgo,cv1800.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/pinctrl/pinctrl-sg2000.h>
++
++/*
++ * Milk-V Duo Module 01 Evaluation Board (SG2000, 512 MB DDR3, SD boot): the
++ * one description of the board, for the C906 (riscv) and the A53 (arm64)
++ * board files alike. Each of them includes the SoC dtsi of its side, then
++ * this file, then what its boot chain and its core need on top; everything
++ * that does not depend on those is here.
++ *
++ * Headless RNSBox shape: uart0 console + SD (sdhci0) + the module's eMMC on
++ * the dedicated SG2000 eMMC controller (the uSD slot stays the boot medium)
++ * + the -W module's AIC8800 SDIO wifi + the Gigabit port + DWC2 gadget on
++ * the OTG port + the buses the 26-pin header can carry (the portal's Pins
++ * tab) + the blue state LED.
++ */
++
++/ {
++	model = "Milk-V Duo Module 01 Evaluation Board";
++
++	aliases {
++		serial0 = &uart0;
++		serial1 = &uart1;
++		serial2 = &uart2;
++		serial3 = &uart3;
++		i2c1 = &i2c1;
++		i2c2 = &i2c2;
++		i2c3 = &i2c3;
++		i2c4 = &i2c4;
++		spi3 = &spi3;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++	};
++
++	/* WL_REG_ON for the -W module's AIC8800 radio: porta 15. The AIC8800
++	 * BSP takes the rail by name (regulator_get "wl-reg-on").
++	 */
++	wl_reg_on: regulator-wlregon {
++		compatible = "regulator-fixed";
++		regulator-name = "wl-reg-on";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&porta 15 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++	};
++
++	/* The blue state LED; the Pins tab's LED setting (led.py) drives it. */
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			label = "duomodule01-evb:blue:status";
++			gpios = <&porta 29 GPIO_ACTIVE_HIGH>;
++			default-state = "off";
++		};
++	};
++};
++
++&osc {
++	clock-frequency = <25000000>;
++};
++
++/* The board's Gigabit port (the SoC's internal PHY behind the MDIO mux),
++ * the SARADC and the DMA controller. */
++&dmac {
++	status = "okay";
++};
++
++&gmac0 {
++	status = "okay";
++};
++
++&mdio {
++	status = "okay";
++};
++
++&saradc {
++	status = "okay";
++};
++
++&pinctrl {
++	sdhci0_cfg: sdhci0-cfg {
++		sdhci0-cd-pins {
++			pinmux = <PINMUX(PIN_SD0_CD, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <3300>;
++		};
++
++		sdhci0-clk-pins {
++			pinmux = <PINMUX(PIN_SD0_CLK, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <16100>;
++			power-source = <3300>;
++		};
++
++		sdhci0-cmd-pins {
++			pinmux = <PINMUX(PIN_SD0_CMD, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <3300>;
++		};
++
++		sdhci0-data-pins {
++			pinmux = <PINMUX(PIN_SD0_D0, 0)>,
++				 <PINMUX(PIN_SD0_D1, 0)>,
++				 <PINMUX(PIN_SD0_D2, 0)>,
++				 <PINMUX(PIN_SD0_D3, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <3300>;
++		};
++	};
++
++	uart0_cfg: uart0-cfg {
++		uart0-pins {
++			pinmux = <PINMUX(PIN_UART0_TX, 0)>,
++				 <PINMUX(PIN_UART0_RX, 0)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <3300>;
++		};
++	};
++
++	/* Header pins 11/13 are XGPIOB[11]/[12] (pads VIVO_D10/VIVO_D9);
++	 * UART2_TX/RX is mux 7 there, not the dedicated K15/K13 pads. */
++	uart2_cfg: uart2-cfg {
++		uart2-pins {
++			pinmux = <PINMUX(PIN_VIVO_D10, 7)>,
++				 <PINMUX(PIN_VIVO_D9, 7)>;
++			bias-pull-up;
++			drive-strength-microamp = <10800>;
++			power-source = <3300>;
++		};
++	};
++
++	sdhci1_cfg: sdhci1-cfg {
++		/* Vendor U-Boot cvi_sdio1_pad_setting: CLK pull-down, CMD/DAT
++		 * pull-up, drive strength left at the weakest default. */
++		sdhci1-clk-pins {
++			pinmux = <PINMUX(PIN_SD1_CLK, 0)>;
++			bias-pull-down;
++			power-source = <3300>;
++		};
++
++		sdhci1-cmd-pins {
++			pinmux = <PINMUX(PIN_SD1_CMD, 0)>;
++			bias-pull-up;
++			power-source = <3300>;
++		};
++
++		sdhci1-data-pins {
++			pinmux = <PINMUX(PIN_SD1_D0, 0)>,
++				 <PINMUX(PIN_SD1_D1, 0)>,
++				 <PINMUX(PIN_SD1_D2, 0)>,
++				 <PINMUX(PIN_SD1_D3, 0)>;
++			bias-pull-up;
++			power-source = <3300>;
++		};
++	};
++};
++
++&emmc {
++	pinctrl-0 = <&emmc_cfg>;
++	pinctrl-names = "default";
++	clocks = <&clk CLK_AXI4_EMMC>, <&clk CLK_EMMC>;
++	clock-names = "core", "bus";
++	bus-width = <4>;
++	no-1-8-v;
++	cap-mmc-hw-reset;
++	no-sd;
++	no-sdio;
++	non-removable;
++	status = "okay";
++};
++
++&sdhci0 {
++	bus-width = <4>;
++	disable-wp;
++	no-1-8-v;
++	pinctrl-0 = <&sdhci0_cfg>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&sdhci1 {
++	/* WiFi: AIC8800D80 combo on the dedicated SDIO slot (the EVB "W"
++	 * radio). The SDHCI divider base is the CARD clock input, which on
++	 * cv18xx is CLK_SD1 (bypass mux + divider), not CLK_AXI4_SD1 (an
++	 * AXI gate) that the SoC dtsi lists as "core". Feed the driver the
++	 * real card clock and pin it to FPLL/4 = 375 MHz, the vendor
++	 * src-frequency. */
++	clocks = <&clk CLK_SD1>, <&clk CLK_AXI4_SD1>;
++	clock-names = "core", "bus";
++	assigned-clocks = <&clk CLK_SD1>;
++	assigned-clock-parents = <&clk CLK_FPLL>;
++	assigned-clock-rates = <375000000>;
++	bus-width = <4>;
++	no-1-8-v;
++	cap-sdio-irq;
++	keep-power-in-host;
++	non-removable;
++	no-mmc;
++	no-sd;
++	/* Reliability over throughput: 50 MHz HS re-init is marginal here
++	 * (DATA CRC on reads). */
++	max-frequency = <25000000>;
++	pinctrl-0 = <&sdhci1_cfg>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&usb {
++	/*
++	 * RNSBox talks to the world through the DWC2 gadget (CDC-NCM portal
++	 * on the USB-C port); needs the dwc2 -> generic-PHY mode propagation
++	 * patch (phy-cv1800-usb2 gates VBUS/ID-override on set_mode).
++	 */
++	dr_mode = "peripheral";
++	status = "okay";
++};
++
++/*
++ * UART1 is the HaLow modem / SLIP port on XGPIOA[28] TX and XGPIOA[29] RX.
++ * No pinctrl state: pinctrl does not model these pads yet, S31slip
++ * muxes them through /dev/mem. The reset controller is left in place so the
++ * driver deasserts RST_UART1 itself.
++ */
++&uart1 {
++	status = "okay";
++};
++
++/*
++ * UART2: the HaLow SLIP modem sits on /dev/ttyS2; header pins 11/13
++ * are the VIVO_D10/D9 pads muxed by uart2_cfg (the dedicated
++ * UART2 pads are not wired to the header, and UART1's RX pad is shared
++ * with the blue LED). Without the pinctrl state the controller ran but
++ * nothing reached the modem. Without uart2 enabled at all, /dev/ttyS2 is a
++ * dead serial8250 placeholder and S31slip's stty fails with an I/O error.
++ */
++&uart2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart2_cfg>;
++	status = "okay";
++};
++
++/* UART3/4 controllers are enabled for general use. Their pads are
++ * board-specific; the per-board pin table lives in /etc/rnsbox/uart-pins.conf
++ * and the UART card in Settings shows it. */
++&uart3 {
++	status = "okay";
++};
++
++&uart4 {
++	status = "okay";
++};
++
++/*
++ * Buses the header can carry (the portal's Pins tab). Every controller a
++ * route of the board's pin map can reach is enabled, without pinctrl
++ * states: S30pinmux (rnsbox-portal pins-apply) sets the pad-mux registers
++ * for the saved assignment at boot and after a change, so moving a port to
++ * other pins needs no device-tree change. The aliases fix the /dev names
++ * the pin map refers to.
++ */
++&i2c1 {
++	status = "okay";
++};
++
++&i2c2 {
++	status = "okay";
++};
++
++&i2c3 {
++	status = "okay";
++};
++
++&i2c4 {
++	status = "okay";
++};
++
++&spi3 {
++	status = "okay";
++
++	/* A bare SPI device driven from userspace; the Pins tab routes the pads. */
++	spidev@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++	};
++};
