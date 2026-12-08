@@ -311,9 +311,9 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
         # image's size on a 58 GB card (Duo Module 01 EVB, rv64 2026-12-01,
         # arm64 2026-12-03). A package whose promised file is missing is
         # built again; a tree that has not built it yet builds it right.
-        rnsbox_promise() {    # <config symbol> <package> <file under target/>
+        rnsbox_promise() {    # <config symbol> <package> <file under target/ (glob ok)>
             grep -q "^$1=y" "$ODIR/.config" || return 0
-            [ -e "$ODIR/target/$3" ] && return 0
+            ls -d "$ODIR"/target/$3 >/dev/null 2>&1 && return 0
             ls -d "$ODIR"/build/"$2"-* >/dev/null 2>&1 || return 0
             echo ">> $2 was built without $3 ($1) - rebuilding it"
             rm -rf "$ODIR"/build/"$2-"*
@@ -322,6 +322,10 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
         rnsbox_promise BR2_PACKAGE_E2FSPROGS_RESIZE2FS e2fsprogs sbin/resize2fs
         rnsbox_promise BR2_PACKAGE_DHCPCD dhcpcd sbin/dhcpcd
         rnsbox_promise BR2_PACKAGE_XZ xz usr/bin/xz
+        # rns 1.6 keeps its tables in SQLite when the module is there and
+        # silently uses the old files when it is not, so a warm python3 tree
+        # from before this option would fall back without a word.
+        rnsbox_promise BR2_PACKAGE_PYTHON3_SQLITE python3 'usr/lib/python3.*/lib-dynload/_sqlite3*.so'
         make -C "$UPSTREAM" O="$ODIR" BR2_EXTERNAL="$EXT" olddefconfig
     }
 
