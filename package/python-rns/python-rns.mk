@@ -9,9 +9,9 @@
 #
 ################################################################################
 
-PYTHON_RNS_VERSION ?= 1.5.7
+PYTHON_RNS_VERSION ?= 1.6.2
 PYTHON_RNS_SOURCE = rns-$(PYTHON_RNS_VERSION).tar.gz
-PYTHON_RNS_SITE = https://files.pythonhosted.org/packages/7e/fb/d7b0b67c0e369b8533fe14688cb2b65bff21c669b0c776759015ad3d1830
+PYTHON_RNS_SITE = https://files.pythonhosted.org/packages/72/8e/06ea1436b24c74a71cbbbb0fb1212ef1f8a119892dc91ce825243a1be41f
 PYTHON_RNS_SETUP_TYPE = pep517
 # Install rns as a wheel (dist-info + RECORD) rather than a distutils
 # egg-info, so pip can upgrade it in place (portal Update button / manual

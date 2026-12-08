@@ -118,7 +118,12 @@ rnsbox_track_latest_rns() {
         return 0
     fi
 
+    local site="${url%/*}"
     sed -i "s/^PYTHON_RNS_VERSION ?*= .*/PYTHON_RNS_VERSION ?= $want/" "$mk"
+    # The sdist lives under a per-file directory on pythonhosted, so the
+    # pinned SITE must move with the version -- otherwise a build with an
+    # empty dl/ cache asks the old directory for the new file and 404s.
+    sed -i "s#^PYTHON_RNS_SITE = .*#PYTHON_RNS_SITE = $site#" "$mk"
     { echo "# fetched from PyPI by build.sh at $(date -u +%Y-%m-%dT%H:%M:%SZ)"; \
       echo "sha256  $sha  rns-$want.tar.gz"; } > "$hashf"
 

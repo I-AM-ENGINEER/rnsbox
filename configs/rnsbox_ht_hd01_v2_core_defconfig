@@ -62,6 +62,10 @@ BR2_PACKAGE_SUDO=y
 BR2_PACKAGE_CA_CERTIFICATES=y
 # git is required by rngit / git-remote-rns (Git over Reticulum)
 BR2_PACKAGE_PYTHON3=y
+# rns 1.6 keeps its path/announce tables in SQLite when the module is there
+# (its default backend, ~50-80% less memory on a non-transport instance) and
+# silently falls back to the old files when it is not.
+BR2_PACKAGE_PYTHON3_SQLITE=y
 BR2_PACKAGE_RNSBOX_PORTAL=y
 
 # Board delta for rnsbox_ht_hd01_v2_core_defconfig.
