@@ -362,7 +362,14 @@ jobs:
               for xz in "$d"*.img.xz; do
                 [ -e "$xz" ] || { echo "::error::no image in $d"; exit 1; }
                 cp "$xz" rel/
-                echo "| \`$(basename "$xz")\` | \`(see SHA256SUMS below)\` |"
+                # The in-image updater (rnsbox-update) reads the sha256 from
+                # THIS table row and refuses a release without one
+                # ("checksums are mandatory") - a placeholder here broke the
+                # check on the 1.0.0 release of 2026-12-09.
+                name=$(basename "$xz")
+                sha=$(awk -v n="$name" '$2==n || $2=="*"n {print $1; exit}' "$d/SHA256SUMS")
+                [ -n "$sha" ] || { echo "::error::no sha256 for $name in $d"; exit 1; }
+                echo "| \`$name\` | \`$sha\` |"
               done
             done
             echo
