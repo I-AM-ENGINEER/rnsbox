@@ -223,9 +223,13 @@ if [ "${BUILD_STYLE:-external}" = external ]; then
     # BR2_WGET default only retries 3 times, so a stalled mirror hangs
     # forever and one flaky mirror can fail a cold build. Flags come AFTER
     # "$@" on purpose — wget is last-wins, so these override the dl-wrapper
-    # defaults instead of being overridden by them.
+    # defaults instead of being overridden by them. An HTTP error is final
+    # to wget unless it is listed: raw.githubusercontent.com answered
+    # "503 Backend.max_conn reached" to the second Broadcom Bluetooth blob
+    # on 2026-12-26, --tries never came into play, and the Raspberry Pi job
+    # lost both its attempts to it.
     mkdir -p "$UPSTREAM_BASE/bin"
-    printf '#!/bin/bash\nexec /usr/bin/wget "$@" --tries=5 --timeout=60 --read-timeout=30 --continue\n' > "$UPSTREAM_BASE/bin/wget"
+    printf '#!/bin/bash\nexec /usr/bin/wget "$@" --tries=5 --timeout=60 --read-timeout=30 --continue --retry-on-http-error=502,503,504 --waitretry=5\n' > "$UPSTREAM_BASE/bin/wget"
     chmod +x "$UPSTREAM_BASE/bin/wget"
     export PATH="$UPSTREAM_BASE/bin:$PATH"
 
