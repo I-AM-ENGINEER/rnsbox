@@ -259,7 +259,7 @@ void modem_ui(const Request& req, Response& res) {
     int status; std::string reason, ct, body;
     // Fast-fail if the SLIP link is down (no route to the modem => an 8 s connect
     // timeout otherwise, since the SYN black-holes out the default route).
-    if (!sysinfo::slip_status().up) {
+    if (store::read_slip().mode != "ip" && !sysinfo::slip_status().up) {
         res.status = "502 Bad Gateway";
         res.content_type = "text/plain; charset=utf-8";
         res.body = "The SLIP link (sl0) is not up, so the HaLow modem at http://" + peer +
@@ -320,7 +320,7 @@ void modem_api(const Request& req, Response& res) {
         return;
     }
     std::string peer = modem_peer();
-    if (!sysinfo::slip_status().up) {
+    if (store::read_slip().mode != "ip" && !sysinfo::slip_status().up) {
         res.status = "502 Bad Gateway";
         res.content_type = "application/json";
         res.body = "{\"error\":\"SLIP link (sl0) is not up\",\"rc\":-502}";
